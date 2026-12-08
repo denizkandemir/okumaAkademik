@@ -1,0 +1,231 @@
+# Ö1 — Teacher dashboard and story assignments
+
+Read `docs/urun/ogretmen-paneli.md` (sections "Panel" and "Ödevler"), the product decision behind
+this task. Follow `docs/yapay-zeka/promptlar/A-kurallar.md` for code and database rules and
+`server/docs/veritabani.md` for the database. New screens follow
+`docs/tasarim/promptlar/T-kurallar.md` and use the `src/design/` tokens and components.
+Ö0 is merged: roles, `requireStudent` / `requireTeacher`, classes, `class_members`, the
+`/teacher` area and its web support already exist. Reuse them.
+Do not use subagents.
+
+This task has two parts. Do them in **two separate sessions**: plan and finish Ö1a, write its
+report, then (after `/clear`) plan and do Ö1b.
+
+## Rules for both parts
+
+- **Speed is never shown alone.** Wherever words per minute appears, comprehension sits next to
+  it (`docs/yapay-zeka/01-arastirma.md` §1). Rushed readings are counted and shown, never
+  praised.
+- **A teacher sees only students who are currently in their class.** After a student is
+  removed, the teacher gets 404 for that student. Another teacher's class or student is 404.
+- **The views are the single place for calculations.** Reuse `v_student_daily/weekly/monthly`,
+  `v_reading_results_by_type` and `v_reading_metrics`. If a new calculation is needed, add or
+  extend a view in a migration (`CREATE OR REPLACE VIEW`), with Turkish comments. Placement
+  readings stay out of the metrics, as today.
+- **Teachers in the views:** Ö0 left teachers in `v_user_summary` and `v_user_journey`. Filter
+  them out now (`role = 'STUDENT'`).
+- **Dates and weeks are in Türkiye time** (`lib/periods.ts`), as in A0.
+- **No personal data leaves the server**, and there is no AI in this task.
+- If a migration needs a reset, stop and ask.
+
+---
+
+## Ö1a — Server: dashboard data and assignments
+
+### 1. Class summary
+
+`GET /teacher/classes/:id/summary?period=week|month` (default `week`), for the current period:
+
+- member count, active students (at least one finished reading or exercise in the period)
+- total reading minutes and finished stories
+- the class median of words per minute and the mean comprehension (from the students' period
+  rows, not from raw readings, so one very active student does not dominate)
+- rushed reading count
+- the three weakest question types: lowest first-try correct rate, only types with at least
+  5 answers in the period. Return the type key and its Turkish label.
+- "Bu dönem hiç girmeyenler": members with no reading and no exercise in the period
+  (id and name)
+- the same numbers for the previous period, so the app can show the change ("geçen haftaya göre")
+
+### 2. Student detail
+
+`GET /teacher/classes/:id/students/:userId`:
+
+- name, grade, level, current city, streak, lokum total, joined date, last activity
+- baseline from placement (words per minute and comprehension), if there is one
+- the last 8 weeks: one row per week with median words per minute, comprehension, reading
+  minutes and rushed count (empty weeks included, with nulls)
+- results by question type over all time: answered, first-try correct, rate
+- the last 10 finished readings: title, date, words per minute, comprehension, rushed
+- the student's assignments in this class with their status (see 4)
+
+### 3. Story catalog for teachers
+
+`GET /teacher/lessons`: every STORY lesson with city, position, title, summary and the grade
+bands it has texts for. Chests are not included. The teacher assigns a lesson; each student reads
+the text of their own grade band (the existing G2 fallback applies).
+
+### 4. Assignments
+
+Tables (names are suggestions; follow `veritabani.md`):
+
+- `assignments`: `id`, `class_id`, `teacher_id`, optional `title` (1-60), optional `note`
+  (0-200, shown to students), `starts_on` (date), `due_on` (date, not before `starts_on`),
+  `created_at`, `updated_at`, `deleted_at` (soft delete)
+- `assignment_lessons`: `assignment_id`, `lesson_id`, `position`; 1-5 STORY lessons, unique per
+  assignment
+- `assignment_targets`: `assignment_id`, `user_id`; **no rows means the whole class**. Targets
+  must be members of the class.
+
+Status is **computed, never stored, and never ticked by hand**:
+
+- per student and lesson: `DONE` when the student has a finished reading with questions of that
+  lesson's text on or after `starts_on`; `STARTED` when there is an unfinished one; otherwise
+  `NOT_STARTED`. A `DONE` after `due_on` is marked late.
+- the assignment is `DONE` for a student when all its lessons are done.
+- the comprehension of the assignment: the mean first-try comprehension of those readings.
+- Put this calculation in a view (e.g. `v_assignment_progress`) so the panel and the student app
+  read the same numbers.
+
+Teacher endpoints (all with `requireTeacher` and class ownership):
+
+- `GET /teacher/classes/:id/assignments`: active and past assignments with counts
+  (done / started / not started) and mean comprehension
+- `POST /teacher/classes/:id/assignments` `{ title?, note?, startsOn, dueOn, lessonIds, studentIds? }`
+- `GET /teacher/assignments/:id`: each targeted student with status per lesson, late flag and
+  comprehension
+- `PATCH /teacher/assignments/:id` `{ title?, note?, dueOn? }` (lessons and targets do not change
+  after creation; delete and create again)
+- `DELETE /teacher/assignments/:id`: soft delete
+
+Student endpoint (`requireStudent`):
+
+- `GET /me/assignments`: assignments from all the student's classes that are active today or
+  were due in the last 7 days. For each: class name, teacher name, title, note, due date, and
+  each lesson with title, city and the student's status. A student removed from a class no
+  longer sees its assignments.
+
+### 5. Reading an assigned story
+
+The student must be able to read an assigned story even when that lesson is still locked in
+their journey. **Read the journey and lesson code first** and check how locking works today
+(app only, or also on the server). Then propose the simplest design in the plan. The preferred
+design:
+
+- If the lesson is already open in the journey, the assignment opens the normal lesson flow and
+  everything works as today.
+- If it is locked, the student reads it in an "ödev" mode: the same reading screen and the same
+  questions, so reading sessions, metrics and question attempts are written as usual. But it
+  does **not** create a lesson completion, does not move the journey and does not give the
+  lesson's lokum. It gives a one-time "ödev" lokum (+5 per lesson, new `LokumReason`), once per
+  student and lesson.
+- When the student later reaches that lesson in the journey, it works normally.
+
+Do not change the level, chest, city or first-try rules.
+
+### 6. Seed and tests
+
+- **Seed** (idempotent): in the "4-A Okuma" class, one active assignment with 2 stories, due in
+  7 days, with a note. `demo.istanbul` has done both, `demo.izmir` one, and the others none.
+  Also one past assignment. Update the demo table in `veritabani.md`.
+- **Tests:**
+  - summary numbers on a small known data set, including the weakest types threshold and the
+    previous period
+  - student detail: empty weeks, no baseline
+  - ownership: another teacher gets 404; a removed student gets 404; a student on teacher
+    routes gets 403
+  - assignment validation: dates, 1-5 lessons, chests rejected, targets must be members
+  - status: before `starts_on` does not count; late; whole class vs. targets; soft delete hides
+  - reading a locked assigned lesson: metrics written, no lesson completion, ödev lokum once
+  - `GET /me/assignments` across two classes, and after removal
+  - teachers are no longer in `v_user_summary` / `v_user_journey`
+  - existing tests still pass
+
+### 7. Docs
+
+Update the order in `docs/yapay-zeka/03-yol-haritasi.md` §2 and `docs/urun/ogretmen-paneli.md`
+"Sıralama" so both say the same:
+
+**T00-T06 ✓ → A0 ✓ → A3s ✓ → A1a ✓ → Ö0 ✓ → Ö1 → A2 → A6a (yanlış cevap açıklaması) → pilot
+hazırlığı → pilot → A1b → Ö2 → veli raporu ve kelime defteri → A4 → A5 + Ö3 → günlük görevler,
+seri dondurma, Pırıl hediyeleri → A3 (API) ve içerik büyütme → ödeme** (A7 runs alongside from A2)
+
+Add one line of reasoning: A2 and the wrong-answer explanations move before the pilot so the
+pilot is AI-supported. Explanations are generated in advance in one batch, reviewed by the
+teacher and stored; the child never sees unreviewed AI text.
+
+### Before you finish Ö1a
+
+`server/`: `npm run lint`, `npm run typecheck`, `npm test`. Write a short Turkish report: the
+endpoints with an example response each (from the seed), the decision for section 5, and the
+test list. Do not commit.
+
+---
+
+## Ö1b — App: panel screens and the student's assignment card
+
+### 1. Teacher: class screen
+
+Turn the class detail from Ö0 into a screen with three parts (tabs or segments): **Özet**,
+**Öğrenciler**, **Ödevler**. Keep the join code card from Ö0 easy to reach.
+
+- **Özet:** a week / month switch, number cards for the summary with the change from the
+  previous period, the weakest three question types with a one-line Turkish explanation each,
+  and the "hiç girmeyenler" list. Empty state (new class, no data) with a short explanation.
+- **Öğrenciler:** sortable list (name, last activity, comprehension, words per minute). A
+  student who has not been active for 7 days is marked softly. Tapping opens the student detail.
+- **Ödevler:** active and past assignments with done / started / not started counts. "YENİ ÖDEV"
+  opens the form.
+
+### 2. Teacher: student detail
+
+- header with name, grade, level, city, streak
+- an 8-week chart: words per minute and comprehension **together** (for example bars for
+  comprehension and a line or dots for speed, or two small charts one above the other).
+  Do not add a chart library; build it with `View`s or `react-native-svg` if it is already
+  installed. Check the Expo SDK 58 docs before using any package.
+- the baseline as a reference line or a note ("başlangıç: 62 k/dk, %67")
+- results by question type as horizontal bars with Turkish labels
+- the last readings list, rushed readings marked
+- the student's assignments with status
+
+### 3. Teacher: new assignment form
+
+- choose 1-5 stories from the catalog, grouped by city, with search by title
+- whole class or chosen students
+- start date (default today) and due date (default 7 days)
+- optional title and note, with a character counter
+- a summary before saving ("4-A Okuma · 2 hikâye · 23 öğrenci · son gün 15 Aralık")
+
+Assignment detail: a table of students and lessons with status icons, the late flag,
+comprehension, and edit (title, note, due date) and delete with a confirmation.
+
+### 4. Student: "Öğretmeninden ödev" card
+
+- On the Yolculuk tab, above the training card, when the student has active assignments: the
+  teacher's name, the note, the due date ("2 gün kaldı") and each story with a check when done.
+  Tapping a story opens it (normal flow or ödev mode, as decided in Ö1a).
+- A finished assignment shows a short Pırıl `happy` moment once, then the card disappears.
+- Keep it small: one card, not a new tab.
+
+### 5. Layout
+
+All teacher screens work on a phone, a tablet and the web: content width capped, two columns
+on wide screens (summary cards and chart side by side). Adult Turkish copy, short and clear.
+Pırıl appears only in empty states and the student's card.
+
+### Before you finish Ö1b
+
+Root: `npx expo lint`, `npx tsc --noEmit`. `server/` tests still pass. Do not run `expo start`
+or tests in watch mode inside the session; I test the app myself. Write a short Turkish report
+with a test list:
+
+- as `ogretmen.demo` in the browser: open "4-A Okuma", check the summary, open `demo.istanbul`
+  and see the chart
+- create an assignment with 2 stories for two students
+- as one of those students on the phone: see the card, read one story, check the teacher's
+  table updates
+- a locked story opens in ödev mode and the journey does not move
+- a student outside the targets does not see the assignment
+
+Do not commit.

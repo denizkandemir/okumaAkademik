@@ -28,6 +28,32 @@ export function requireAuth(request: FastifyRequest): AuthenticatedSession {
   return request.auth;
 }
 
+/** Öğrencinin oturumu: sınıfı (`grade`) her zaman doludur. */
+export type StudentSession = AuthenticatedSession & {
+  user: AuthenticatedSession['user'] & { role: 'STUDENT'; grade: number };
+};
+
+/** Öğretmenin oturumu. */
+export type TeacherSession = AuthenticatedSession & {
+  user: AuthenticatedSession['user'] & { role: 'TEACHER' };
+};
+
+/** Öğrenciye özgü route'lar (yolculuk, okuma, egzersiz, ölçüm...). Öğretmen 403 alır. */
+export function requireStudent(request: FastifyRequest): StudentSession {
+  const session = requireAuth(request);
+  const { user } = session;
+  if (user.role !== 'STUDENT' || user.grade === null) throw Errors.studentOnly();
+  return { ...session, user: { ...user, role: user.role, grade: user.grade } };
+}
+
+/** Öğretmen route'ları. Öğrenci 403 alır. */
+export function requireTeacher(request: FastifyRequest): TeacherSession {
+  const session = requireAuth(request);
+  const { user } = session;
+  if (user.role !== 'TEACHER') throw Errors.teacherOnly();
+  return { ...session, user: { ...user, role: user.role } };
+}
+
 export default fp(async function authPlugin(app: FastifyInstance) {
   app.decorateRequest('auth', null);
 

@@ -7,7 +7,7 @@ import { gradeBandOf } from '../../lib/grade-band.js';
 import { withApiLevel } from '../../lib/reading-level.js';
 import { withApiTheme } from '../../lib/text-theme.js';
 import { parse } from '../../lib/validation.js';
-import { requireAuth } from '../../plugins/auth.js';
+import { requireStudent } from '../../plugins/auth.js';
 import { hiddenLibraryTextIds, loadJourneyState, lockedTextIds } from '../journey/journey-state.js';
 
 const textSummarySelect = {
@@ -32,7 +32,7 @@ export async function textsRoutes(app: FastifyInstance) {
    * `read`: kullanıcının bu metinde tamamlanmış bir okuması var mı.
    */
   app.get('/texts', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const hidden = hiddenLibraryTextIds(
       await loadJourneyState(prisma, user.id, gradeBandOf(user.grade)),
     );
@@ -66,7 +66,7 @@ export async function textsRoutes(app: FastifyInstance) {
 
   /** Metnin tamamı. `city`: metni okutan yolculuk dersinin şehri (dersi yoksa `null`). */
   app.get('/texts/:id', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const { id } = parse(textParamsSchema, request.params);
     const row = await prisma.text.findUnique({
       where: { id },

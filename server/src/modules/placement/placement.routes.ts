@@ -11,7 +11,7 @@ import { readingMetricValues } from '../../lib/reading-metrics.js';
 import { withApiLevel } from '../../lib/reading-level.js';
 import { toApiTheme } from '../../lib/text-theme.js';
 import { parse } from '../../lib/validation.js';
-import { requireAuth } from '../../plugins/auth.js';
+import { requireStudent } from '../../plugins/auth.js';
 import { answerSchema, readingSessionIdSchema } from '../journey/lessons.routes.js';
 import { writeReadingMetric } from '../progress/reading-metrics.js';
 
@@ -92,7 +92,7 @@ export async function placementRoutes(app: FastifyInstance) {
    * soruları ile (cevapsız). Metin şekli GET /lessons/:id `text` alanıyla aynıdır.
    */
   app.get('/placement', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const gradeBand = gradeBandOf(user.grade);
     const rows = await prisma.placementText.findMany({
       where: { gradeBand },
@@ -128,7 +128,7 @@ export async function placementRoutes(app: FastifyInstance) {
    * grubunun seviye belirleme metnine ait olmalı. Lokum verilmez.
    */
   app.post('/placement/answers', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const input = parse(answerSchema, request.body);
     const textIds = await placementTextIds(prisma, gradeBandOf(user.grade));
 
@@ -172,7 +172,7 @@ export async function placementRoutes(app: FastifyInstance) {
    * istek yeniden gelirse aynı sonuç döner, ikinci satır yazılmaz.
    */
   app.post('/placement/complete', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const input = parse(completeSchema, request.body);
     const gradeBand = gradeBandOf(user.grade);
     const textIds = await placementTextIds(prisma, gradeBand);

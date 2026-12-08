@@ -19,6 +19,7 @@ import { GradeBand, LessonKind } from '../src/generated/prisma/enums.js';
 import { toApiCity, type ApiCityId } from '../src/lib/city.js';
 import { loadConfig } from '../src/config.js';
 import { createPrismaClient, type PrismaClient } from '../src/db.js';
+import { createTeacher } from '../src/modules/teacher/create-teacher.js';
 import { getTestDatabaseUrl } from './test-db.js';
 
 export type TestContext = {
@@ -85,6 +86,25 @@ export async function registerUser(app: FastifyInstance, input: RegisterInput = 
     throw new Error(`Kayıt başarısız: ${response.statusCode} ${response.body}`);
   }
   return response.json<{ token: string; user: { id: string; username: string } }>();
+}
+
+/** Öğretmen hesabı açar (CLI ile aynı yol) ve giriş yapar. */
+export async function loginTeacher(
+  { app, prisma }: TestContext,
+  input: { username?: string; name?: string } = {},
+) {
+  const username = input.username ?? 'ogretmen';
+  const password = 'ogretmen123';
+  await createTeacher(prisma, { username, name: input.name ?? 'Ayten Öğretmen', password });
+  const response = await app.inject({
+    method: 'POST',
+    url: '/auth/login',
+    payload: { username, password },
+  });
+  if (response.statusCode !== 200) {
+    throw new Error(`Öğretmen girişi başarısız: ${response.statusCode} ${response.body}`);
+  }
+  return response.json<{ token: string; user: { id: string; username: string; role: string } }>();
 }
 
 export function bearer(token: string) {

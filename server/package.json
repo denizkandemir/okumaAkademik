@@ -22,6 +22,7 @@
     "db:reset": "prisma migrate reset && prisma db seed",
     "db:studio": "prisma studio",
     "content:onay": "tsx scripts/content-onay.ts",
+    "teacher:create": "tsx --env-file-if-exists=.env scripts/teacher-create.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

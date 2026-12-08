@@ -284,6 +284,8 @@ export const type = {
   /** Haritadaki italik yer notu. */
   landmark: { fontFamily: fonts.serifItalic, fontSize: 13, lineHeight: 17 },
   certificateName: { fontFamily: fonts.serifItalic, fontSize: 31, lineHeight: 40 },
+  /** Sınıf katılım kodu (öğretmen alanı): büyük, harfler aralıklı. */
+  joinCode: { fontFamily: fonts.sansBlack, fontSize: 44, lineHeight: 54, letterSpacing: 6 },
 } as const satisfies Record<string, TypeStyle>;
 
 export type TypeVariant = keyof typeof type;
@@ -345,6 +347,10 @@ export const size = {
   avatar: 34,
   /** Tablette içerik bu genişlikte ortalanır. */
   maxContentWidth: 720,
+  /** Öğretmen alanı (web, tablet): içerik en fazla bu genişlikte. */
+  maxPanelWidth: 1040,
+  /** Bu genişlikten itibaren öğretmen alanında iki sütun. */
+  panelTwoColumn: 860,
   progress: 6,
   node: {
     done: { width: 67, height: 59, lip: 6 },

@@ -54,13 +54,17 @@ erDiagram
     users ||--o{ exercise_sessions : "yapar"
     exercise_items ||--o{ exercise_sessions : "yapılır"
     exercise_sessions |o--o| lokum_entries : "ödülü"
+    users ||--o{ classes : "öğretmen açar"
+    classes ||--o{ class_members : "üyeleri"
+    users ||--o{ class_members : "öğrenci katılır"
 
     users {
         text id PK
         text username UK "küçük harf"
         text password_hash "scrypt"
         text name
-        int grade "1-8"
+        user_role role "STUDENT, TEACHER"
+        int grade "1-8; öğretmende boş"
         int daily_goal_minutes "dakika"
         timestamptz created_at
         timestamptz updated_at
@@ -166,7 +170,8 @@ erDiagram
     user_baselines {
         text id PK
         text user_id FK
-        int grade "1-8"
+        user_role role "STUDENT, TEACHER"
+        int grade "1-8; öğretmende boş"
         grade_band grade_band
         float words_per_minute "> 0"
         float comprehension "0-1"
@@ -218,6 +223,21 @@ erDiagram
         float score
         jsonb details
     }
+    classes {
+        text id PK
+        text teacher_id FK "öğretmen"
+        text name "1-40"
+        int grade_level "1-8, boş olabilir"
+        text join_code UK "6 karakter"
+        timestamptz archived_at
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    class_members {
+        text class_id PK,FK
+        text user_id PK,FK "öğrenci"
+        timestamptz joined_at
+    }
 ```
 
 - Bir kullanıcının birden çok **giriş oturumu** (farklı cihazlar) ve birden çok **okuma kaydı**
@@ -238,19 +258,54 @@ erDiagram
 
 ## Tablolar
 
-### `users` — öğrenciler
+### `users` — öğrenciler ve öğretmenler
 
-| Kolon                | Açıklama                                                              |
-| -------------------- | --------------------------------------------------------------------- |
-| `username`           | Giriş adı, tekil; her zaman küçük harf (ör. `ayse.k`)                 |
-| `password_hash`      | Şifrenin scrypt hash'i; şifrenin kendisi saklanmaz                    |
-| `name`               | Ekranda gösterilen ad (ör. `Ayşe`)                                    |
-| `grade`              | Sınıf, 1-8. Kullanıcıya hangi metinlerin listeleneceğini belirler     |
-| `daily_goal_minutes` | Günlük okuma hedefi (dakika), varsayılan 10                           |
-| `updated_at`         | Son güncellenme; Prisma doldurur (SQL ile yapılan değişiklikte değil) |
+| Kolon                | Açıklama                                                                          |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `username`           | Giriş adı, tekil; her zaman küçük harf (ör. `ayse.k`)                             |
+| `password_hash`      | Şifrenin scrypt hash'i; şifrenin kendisi saklanmaz                                |
+| `name`               | Ekranda gösterilen ad (ör. `Ayşe`)                                                |
+| `role`               | `user_role` enum'u: `STUDENT` (varsayılan) ya da `TEACHER`                        |
+| `grade`              | Sınıf, 1-8; hangi metinlerin listeleneceğini belirler. Öğretmende boştur (`NULL`) |
+| `daily_goal_minutes` | Günlük okuma hedefi (dakika), varsayılan 10                                       |
+| `updated_at`         | Son güncellenme; Prisma doldurur (SQL ile yapılan değişiklikte değil)             |
 
-Kısıtlar: `users_grade_range_check` (1-8), `users_daily_goal_minutes_positive_check` (> 0),
-`users_username_lowercase_check` (küçük harf).
+Kısıtlar: `users_role_grade_check` (öğrencide sınıf 1-8, öğretmende boş),
+`users_daily_goal_minutes_positive_check` (> 0), `users_username_lowercase_check` (küçük harf).
+
+Kayıt ekranı (`POST /auth/register`) her zaman öğrenci açar. Öğretmen hesabı komutla açılır:
+`npm run teacher:create -- --username=<kullanıcı> --name="<Ad Soyad>"` (geçici şifre bir kez
+yazdırılır). Öğrenciye özgü route'lar öğretmene 403 döner (`requireStudent`).
+
+### `classes` — öğretmenin sınıfları (Ö0)
+
+| Kolon         | Açıklama                                                                     |
+| ------------- | ---------------------------------------------------------------------------- |
+| `id`          | cuid; seed'deki sınıflarda okunur kimlik (ör. `seed-class-4a`)               |
+| `teacher_id`  | Sınıfı açan öğretmen (`users.id`)                                            |
+| `name`        | Sınıfın adı, 1-40 karakter (ör. `4-A Okuma`)                                 |
+| `grade_level` | Sınıf düzeyi, 1-8, isteğe bağlı                                              |
+| `join_code`   | Katılım kodu, tekil: 6 karakter, büyük harf; 0/O ve 1/I/L yok (ör. `KTP4AA`) |
+| `archived_at` | Arşivlenme zamanı; doluysa sınıf listede gizlenir ve koduyla katılınamaz     |
+
+Kısıtlar: `classes_name_length_check` (1-40), `classes_grade_level_range_check` (1-8),
+`classes_join_code_format_check` (`^[A-HJKMNP-Z2-9]{6}$`). Öğretmen kodu yenileyince eski kod
+hemen geçersiz olur; mevcut üyeler sınıfta kalır. **Öğretmen silinirse sınıfları da silinir**
+(`ON DELETE CASCADE`).
+
+### `class_members` — sınıf üyelikleri (Ö0)
+
+| Kolon       | Açıklama                                 |
+| ----------- | ---------------------------------------- |
+| `class_id`  | Sınıf (`classes.id`); birincil anahtarda |
+| `user_id`   | Öğrenci (`users.id`); birincil anahtarda |
+| `joined_at` | Sınıfa katılma zamanı                    |
+
+Birincil anahtar `(class_id, user_id)`: öğrenci bir sınıfa bir kez üye olur, birden çok sınıfta
+olabilir. Yalnızca öğrenciler üye olabilir (kodda denetlenir, testle doğrulanır). Katılırken
+öğrenci (ya da velisi) öğretmenin okuma istatistiklerini göreceğini onaylar. **Öğrenci ya da sınıf
+silinirse üyelik de silinir** (`ON DELETE CASCADE`); öğretmenin öğrenciyi çıkarması yalnızca bu
+satırı siler, öğrencinin kendi verisine dokunmaz.
 
 ### `auth_sessions` — giriş oturumları
 
@@ -822,7 +877,7 @@ ORDER BY atesman_score;
 ## Demo kullanıcılar (yalnızca geliştirme)
 
 `npm run db:reset` (ya da `npm run db:seed`) yolculuğun farklı noktalarında 12 kullanıcı
-oluşturur; şifre hepsinde `okuma123`. Oyun verileri ve okumaları her seed'de "bugün"e göre
+oluşturur (ayrıca bir demo öğretmen, aşağıda); şifre hepsinde `okuma123`. Oyun verileri ve okumaları her seed'de "bugün"e göre
 yeniden yazılır ([`prisma/seed-demo.ts`](../prisma/seed-demo.ts)).
 
 Seed; test, örnek ve demo kullanıcıları yalnızca `DATABASE_URL` yerel bir veritabanını
@@ -847,6 +902,14 @@ tamamlamaları da silinir.
 | `demo.g1`        | 60             | 30     | Van       | 12   | DUYGU_KARAKTER | 2. sınıf: G1 sürümleri          |
 | `demo.g3`        | 60             | 30     | Van       | 12   | ANA_FIKIR      | 5. sınıf: G3 sürümleri          |
 | `demo.g4`        | 60             | 30     | Van       | 12   | CUMLEDE_ANLAM  | 7. sınıf: G4 sürümleri          |
+
+**Demo öğretmen (Ö0):** `ogretmen.demo` / `okuma123`, adı "Ayten Öğretmen". Seed her çalışmada
+sınıflarını aşağıdaki hâline döndürür (ad, kod, arşiv durumu ve üye listesi):
+
+| Sınıf       | Kimlik          | Düzey | Katılım kodu | Üyeler                                                           |
+| ----------- | --------------- | ----- | ------------ | ---------------------------------------------------------------- |
+| `4-A Okuma` | `seed-class-4a` | 4     | `KTP4AA`     | `demo.istanbul`, `demo.izmir`, `demo.efes`, `demo.g1`, `demo.g3` |
+| `5-B Okuma` | `seed-class-5b` | 5     | `KTP5BB`     | (boş)                                                            |
 
 **Okuma geçmişi (A0):** son 6 haftaya yayılır. Seriden önceki haftalarda haftada üç seyrek gün
 okunur (art arda iki gün yok, serinin bir gün öncesi boş; seri ve en iyi seri değişmez), sonra seri

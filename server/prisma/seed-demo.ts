@@ -685,3 +685,65 @@ export async function seedDemoUsers(prisma: PrismaClient, now: Date): Promise<De
   }
   return summaries;
 }
+
+/** Demo öğretmen ve sınıfları (Ö0). Katılım kodları sabittir; uygulamada elle denenebilir. */
+const DEMO_TEACHER = { username: 'ogretmen.demo', name: 'Ayten Öğretmen' };
+const DEMO_CLASSES = [
+  {
+    id: 'seed-class-4a',
+    name: '4-A Okuma',
+    gradeLevel: 4,
+    joinCode: 'KTP4AA',
+    members: ['demo.istanbul', 'demo.izmir', 'demo.efes', 'demo.g1', 'demo.g3'],
+  },
+  { id: 'seed-class-5b', name: '5-B Okuma', gradeLevel: 5, joinCode: 'KTP5BB', members: [] },
+];
+
+/**
+ * Demo öğretmeni, sınıflarını ve üyeliklerini yazar. Her çalışmada ad, kod, arşiv durumu ve üye
+ * listesi baştaki hâline döner (uygulamada denenen değişiklikler geri alınır). Demo öğrencilerden
+ * sonra çalışmalıdır.
+ */
+export async function seedDemoTeacher(prisma: PrismaClient, now: Date) {
+  const data = {
+    passwordHash: await hashPassword(DEMO_PASSWORD),
+    name: DEMO_TEACHER.name,
+    role: 'TEACHER' as const,
+    grade: null,
+  };
+  const { id: teacherId } = await prisma.user.upsert({
+    where: { username: DEMO_TEACHER.username },
+    create: { username: DEMO_TEACHER.username, ...data },
+    update: data,
+    select: { id: true },
+  });
+
+  for (const demoClass of DEMO_CLASSES) {
+    const classData = {
+      teacherId,
+      name: demoClass.name,
+      gradeLevel: demoClass.gradeLevel,
+      joinCode: demoClass.joinCode,
+      archivedAt: null,
+    };
+    await prisma.class.upsert({
+      where: { id: demoClass.id },
+      create: { id: demoClass.id, ...classData },
+      update: classData,
+    });
+    const students = await prisma.user.findMany({
+      where: { username: { in: demoClass.members }, role: 'STUDENT' },
+      select: { id: true, username: true },
+    });
+    await prisma.classMember.deleteMany({ where: { classId: demoClass.id } });
+    await prisma.classMember.createMany({
+      // Katılma tarihleri listedeki sıraya göre son günlere yayılır.
+      data: students.map((student) => ({
+        classId: demoClass.id,
+        userId: student.id,
+        joinedAt: new Date(now.getTime() - (demoClass.members.indexOf(student.username) + 1) * DAY),
+      })),
+    });
+  }
+  return { username: DEMO_TEACHER.username, classes: DEMO_CLASSES };
+}

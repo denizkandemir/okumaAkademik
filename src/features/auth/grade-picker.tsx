@@ -9,16 +9,26 @@ type GradePickerProps = {
   value: Grade | null;
   onChange: (grade: Grade) => void;
   error?: string;
+  /** Varsayılan "Sınıfın" (kayıt ekranı). */
+  label?: string;
+  /** Verilirse seçili çipe yeniden dokunmak seçimi kaldırır (isteğe bağlı sınıf düzeyi). */
+  onClear?: () => void;
 };
 
 const CHIP_HEIGHT = 56;
 
 /** Sınıf seçimi: 1-8 arası seçenek kartı görünümünde çipler, iki sıra × 4 (tek seçimli). */
-export function GradePicker({ value, onChange, error }: GradePickerProps) {
+export function GradePicker({
+  value,
+  onChange,
+  error,
+  label = 'Sınıfın',
+  onClear,
+}: GradePickerProps) {
   return (
     <View style={styles.container}>
       <AppText variant="bodyStrong" color={colors.formLabel} nativeID="grade-label">
-        Sınıfın
+        {label}
       </AppText>
       <View
         accessibilityRole="radiogroup"
@@ -36,7 +46,7 @@ export function GradePicker({ value, onChange, error }: GradePickerProps) {
                   accessibilityRole="radio"
                   accessibilityLabel={`${grade}. sınıf`}
                   accessibilityState={{ checked: selected }}
-                  onPress={() => onChange(grade)}
+                  onPress={() => (selected && onClear ? onClear() : onChange(grade))}
                   style={({ pressed }) => [
                     styles.chip,
                     {

@@ -20,7 +20,7 @@ import {
 import { withApiLevel } from '../../lib/reading-level.js';
 import { toApiTheme } from '../../lib/text-theme.js';
 import { parse } from '../../lib/validation.js';
-import { requireAuth } from '../../plugins/auth.js';
+import { requireStudent } from '../../plugins/auth.js';
 import { writeReadingMetric } from '../progress/reading-metrics.js';
 import {
   loadJourneyState,
@@ -167,7 +167,7 @@ export async function lessonsRoutes(app: FastifyInstance) {
 
   /** Ders kartı ve okuma ekranı: ders, metin, kelime anlamları ve sorular (cevapsız). */
   app.get('/lessons/:id', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const { id } = parse(lessonParamsSchema, request.params);
     const state = await loadJourneyState(prisma, user.id, gradeBandOf(user.grade));
     const lesson = findOpenLesson(state, id);
@@ -226,7 +226,7 @@ export async function lessonsRoutes(app: FastifyInstance) {
 
   /** Bir şıkka dokunuş: kaydedilir, doğru mu yanlış mı döner. */
   app.post('/lessons/:id/answers', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const { id } = parse(lessonParamsSchema, request.params);
     const input = parse(answerSchema, request.body);
     const state = await loadJourneyState(prisma, user.id, gradeBandOf(user.grade));
@@ -272,7 +272,7 @@ export async function lessonsRoutes(app: FastifyInstance) {
 
   /** Dersi bitirir; ilk tamamlanışta lokum, seviye ve şehir ödüllerini tek işlemde yazar. */
   app.post('/lessons/:id/complete', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const { id } = parse(lessonParamsSchema, request.params);
     const input = parse(completeSchema, request.body);
     const state = await loadJourneyState(prisma, user.id, gradeBandOf(user.grade));

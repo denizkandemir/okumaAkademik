@@ -5,7 +5,7 @@ import type { PrismaClient } from '../../db.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PERIODS, periodStarts, type Period } from '../../lib/periods.js';
 import { parse } from '../../lib/validation.js';
-import { requireAuth } from '../../plugins/auth.js';
+import { requireStudent } from '../../plugins/auth.js';
 import { latestBaseline } from '../placement/placement.routes.js';
 
 const metricsQuerySchema = z.object({
@@ -76,7 +76,7 @@ export async function metricsRoutes(app: FastifyInstance) {
    * sonucu (user_baselines); hiç yapılmadıysa null.
    */
   app.get('/me/metrics', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const { period } = parse(metricsQuerySchema, request.query);
     const starts = periodStarts(period, new Date());
 
