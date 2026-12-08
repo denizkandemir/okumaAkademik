@@ -62,7 +62,18 @@ enum TextTheme {
   @@map("text_theme")
 }
 
-/// Uygulamaya kayıtlı öğrenci. Kişisel veri en aza indirilmiştir (e-posta, doğum tarihi yok).
+/// Kullanıcının rolü. Öğretmen hesabı herkese açık kayıtla açılmaz (`npm run teacher:create`).
+enum UserRole {
+  /// Öğrenci (kayıt ekranından açılan her hesap)
+  STUDENT
+  /// Öğretmen: sınıf açar, sınıfındaki öğrencileri görür; sınıfı (grade) yoktur
+  TEACHER
+
+  @@map("user_role")
+}
+
+/// Uygulamaya kayıtlı kullanıcı: öğrenci ya da öğretmen. Kişisel veri en aza indirilmiştir
+/// (e-posta, doğum tarihi yok).
 model User {
   /// Birincil anahtar (cuid), ör. "cmg8x1k2p0000abcd1234efgh"
   id                String             @id @default(cuid())
@@ -72,8 +83,10 @@ model User {
   passwordHash      String             @map("password_hash")
   /// Ekranda gösterilen ad, ör. "Ayşe"
   name              String
-  /// Okuduğu sınıf, 1-8 arası, ör. 3
-  grade             Int
+  /// Rolü: STUDENT ya da TEACHER
+  role              UserRole           @default(STUDENT)
+  /// Okuduğu sınıf, 1-8 arası, ör. 3. Öğretmende boştur (NULL).
+  grade             Int?
   /// Günlük okuma hedefi (dakika), ör. 10
   dailyGoalMinutes  Int                @default(10) @map("daily_goal_minutes")
   /// Kaydın oluşturulma zamanı
@@ -94,6 +107,10 @@ model User {
   baselines         UserBaseline[]
   /// Kullanıcının egzersizleri
   exerciseSessions  ExerciseSession[]
+  /// Öğretmenin açtığı sınıflar
+  teachingClasses   Class[]
+  /// Öğrencinin üye olduğu sınıflar
+  classMemberships  ClassMember[]
 
   @@map("users")
 }
@@ -691,4 +708,51 @@ model ExerciseSession {
 
   @@index([userId, startedAt])
   @@map("exercise_sessions")
+}
+
+/// Öğretmenin açtığı sınıf. Öğrenciler katılım koduyla katılır. Arşivlenen sınıf listede gizlenir
+/// ve koduyla katılınamaz. Öğretmen silinirse sınıfları da silinir (cascade).
+model Class {
+  /// Birincil anahtar (cuid; seed'de okunur kimlik, ör. "seed-class-4a")
+  id         String        @id @default(cuid())
+  /// Sınıfı açan öğretmen
+  teacherId  String        @map("teacher_id")
+  /// Sınıfın adı, 1-40 karakter, ör. "4-A Okuma"
+  name       String
+  /// Sınıf düzeyi (isteğe bağlı), 1-8 arası, ör. 4
+  gradeLevel Int?          @map("grade_level")
+  /// Katılım kodu: 6 karakter, büyük harf, benzer görünen karakterler yok (0/O, 1/I/L), ör. "KTP4AA"
+  joinCode   String        @unique @map("join_code")
+  /// Arşivlenme zamanı; boşsa sınıf etkin
+  archivedAt DateTime?     @map("archived_at") @db.Timestamptz(3)
+  /// Kaydın oluşturulma zamanı
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Kaydın son güncellenme zamanı (uygulama tarafından otomatik)
+  updatedAt  DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Sınıfın öğretmeni; öğretmen silinirse sınıf da silinir
+  teacher    User          @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  /// Sınıfın üyeleri
+  members    ClassMember[]
+
+  @@index([teacherId])
+  @@map("classes")
+}
+
+/// Bir öğrencinin bir sınıfa üyeliği. Yalnızca öğrenciler üye olabilir (kodda denetlenir). Öğrenci
+/// ya da sınıf silinirse üyelik de silinir (cascade); üyeliğin silinmesi öğrencinin verisine dokunmaz.
+model ClassMember {
+  /// Sınıf
+  classId  String   @map("class_id")
+  /// Öğrenci
+  userId   String   @map("user_id")
+  /// Sınıfa katılma zamanı
+  joinedAt DateTime @default(now()) @map("joined_at") @db.Timestamptz(3)
+  /// Üye olunan sınıf; sınıf silinirse üyelik de silinir
+  class    Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  /// Üye öğrenci; öğrenci silinirse üyelik de silinir
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([classId, userId])
+  @@index([userId])
+  @@map("class_members")
 }

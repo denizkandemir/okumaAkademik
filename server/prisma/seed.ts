@@ -17,7 +17,7 @@ import {
   seedQuestionRows,
   seedTexts,
 } from './seed-data/index.js';
-import { DEMO_PASSWORD, seedDemoUsers } from './seed-demo.js';
+import { DEMO_PASSWORD, seedDemoTeacher, seedDemoUsers } from './seed-demo.js';
 import { sampleUsersAllowed } from './seed-guard.js';
 
 /**
@@ -324,6 +324,7 @@ async function seedUsers(contentSummary: string) {
   }
 
   const demoUsers = await seedDemoUsers(prisma, now);
+  const demoTeacher = await seedDemoTeacher(prisma, now);
 
   const sampleUsernames = SAMPLE_USERS.map(({ user }) => user.username).join(', ');
   console.log(
@@ -343,6 +344,14 @@ async function seedUsers(contentSummary: string) {
       seri: demo.streak,
       okuma: demo.readings,
       'bugün okudu': demo.readToday ? 'evet' : demo.streak > 0 ? 'hayır (seri tehlikede)' : 'hayır',
+    })),
+  );
+  console.log(`\nDemo öğretmen: ${demoTeacher.username} (şifre: ${DEMO_PASSWORD})`);
+  console.table(
+    demoTeacher.classes.map((item) => ({
+      sınıf: item.name,
+      kod: item.joinCode,
+      üyeler: item.members.join(', ') || '(boş)',
     })),
   );
 }

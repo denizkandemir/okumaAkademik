@@ -11,7 +11,7 @@ import { measureText } from '../../lib/readability.js';
 import { toApiTheme } from '../../lib/text-theme.js';
 import { dayNumberInTimeZone, startOfDayInTimeZone } from '../../lib/time.js';
 import { parse } from '../../lib/validation.js';
-import { requireAuth } from '../../plugins/auth.js';
+import { requireStudent } from '../../plugins/auth.js';
 import {
   loadJourneyState,
   loadReadingDates,
@@ -145,7 +145,7 @@ export async function exercisesRoutes(app: FastifyInstance) {
 
   /** Ana sayfadaki "Bugünün antrenmanı": 1-3 onaylı egzersiz ve bugün bitenler. */
   app.get('/me/training/today', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const now = new Date();
     const dayStart = startOfDayInTimeZone(now);
     const gradeBand: GradeBand = gradeBandOf(user.grade);
@@ -219,7 +219,7 @@ export async function exercisesRoutes(app: FastifyInstance) {
 
   /** Egzersizi başlatır: oturum, etkin ayarlar, metin ve sorular (cevapsız). */
   app.post('/exercises/:itemId/sessions', async (request, reply) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const { itemId } = parse(itemParamsSchema, request.params);
 
     const item = await prisma.exerciseItem.findFirst({
@@ -308,7 +308,7 @@ export async function exercisesRoutes(app: FastifyInstance) {
 
   /** Egzersizdeki bir soruya cevap: kaydedilir, doğru mu yanlış mı döner (ders cevabıyla aynı). */
   app.post('/exercise-sessions/:id/answers', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const { id } = parse(sessionParamsSchema, request.params);
     const input = parse(answerSchema, request.body);
 
@@ -366,7 +366,7 @@ export async function exercisesRoutes(app: FastifyInstance) {
    * istek yeniden gelirse aynı sonuç döner.
    */
   app.patch('/exercise-sessions/:id', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const { id } = parse(sessionParamsSchema, request.params);
     const input = parse(finishSchema, request.body);
 

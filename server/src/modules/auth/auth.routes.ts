@@ -68,6 +68,8 @@ export async function authRoutes(app: FastifyInstance) {
             passwordHash,
             name: input.name,
             grade: input.grade,
+            // Herkese açık kayıt her zaman öğrenci açar; öğretmen hesabı: npm run teacher:create
+            role: 'STUDENT',
           },
           select: publicUserSelect,
         });
@@ -103,12 +105,18 @@ export async function authRoutes(app: FastifyInstance) {
     return reply.status(204).send();
   });
 
-  /** `needsPlacement`: seviye belirleme okuması henüz yapılmadı (uygulama bir kez önerir). */
+  /**
+   * `needsPlacement`: seviye belirleme okuması henüz yapılmadı (uygulama bir kez önerir).
+   * Öğretmen için her zaman `false`: seviye belirleme öğrenciye özgüdür.
+   */
   app.get('/me', { preHandler: app.authenticate }, async (request) => {
     const { user } = requireAuth(request);
     return {
       user: toPublicUser(user),
-      needsPlacement: await needsPlacement(prisma, user.id, user.grade),
+      needsPlacement:
+        user.role === 'STUDENT' && user.grade !== null
+          ? await needsPlacement(prisma, user.id, user.grade)
+          : false,
     };
   });
 

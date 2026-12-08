@@ -18,6 +18,8 @@ export type ConfirmDialogProps = {
   onLeave: () => void;
   /** Android geri tuşu; varsayılan `onStay`. */
   onDismiss?: () => void;
+  /** Varsayılan `true`. Öğretmen alanında Pırıl yalnızca boş durumlarda görünür. */
+  mascot?: boolean;
 };
 
 /**
@@ -33,14 +35,17 @@ export function ConfirmDialog({
   onStay,
   onLeave,
   onDismiss = onStay,
+  mascot = true,
 }: ConfirmDialogProps) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onDismiss}>
       <View style={styles.backdrop}>
         <View style={styles.dialog} accessibilityViewIsModal>
-          <View style={styles.mascot}>
-            <Mascot pose="think" size={96} decorative />
-          </View>
+          {mascot ? (
+            <View style={styles.mascot}>
+              <Mascot pose="think" size={96} decorative />
+            </View>
+          ) : null}
           <AppText variant="heading" align="center" accessibilityRole="header">
             {title}
           </AppText>

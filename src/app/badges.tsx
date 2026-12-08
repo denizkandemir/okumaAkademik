@@ -8,7 +8,7 @@ import { IconButton } from '@/design/components/icon-button';
 import { Screen } from '@/design/components/screen';
 import { StateView } from '@/design/components/state-view';
 import { BackIcon } from '@/design/icons';
-import { useAuth } from '@/features/auth/auth-context';
+import { useStudentUser } from '@/features/auth/auth-context';
 import type { StatsResponse } from '@/features/game/types';
 import { AchievementRow, sortAchievements } from '@/features/profile/achievement-row';
 import { ProfileSummary } from '@/features/profile/profile-summary';
@@ -16,7 +16,7 @@ import { useApiQuery } from '@/hooks/use-api-query';
 
 /** Küçük başarılar (23-rozetler): pasaport kartı, istatistikler ve başarıların tamamı. */
 export default function BadgesScreen() {
-  const { user } = useAuth();
+  const user = useStudentUser();
   const { data, error, isLoading, refetch } = useApiQuery<StatsResponse>(
     user ? '/me/stats' : null,
     { refetchOnFocus: true },

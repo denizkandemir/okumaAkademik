@@ -9,6 +9,8 @@ import { lessonsRoutes } from './modules/journey/lessons.routes.js';
 import { metricsRoutes } from './modules/metrics/metrics.routes.js';
 import { placementRoutes } from './modules/placement/placement.routes.js';
 import { progressRoutes } from './modules/progress/progress.routes.js';
+import { studentClassesRoutes } from './modules/classes/student-classes.routes.js';
+import { teacherClassesRoutes } from './modules/classes/teacher-classes.routes.js';
 import { textsRoutes } from './modules/texts/texts.routes.js';
 import authPlugin from './plugins/auth.js';
 import corsPlugin from './plugins/cors.js';
@@ -58,6 +60,8 @@ export async function buildApp({
   await app.register(metricsRoutes);
   await app.register(placementRoutes);
   await app.register(exercisesRoutes);
+  await app.register(teacherClassesRoutes);
+  await app.register(studentClassesRoutes);
 
   return app;
 }

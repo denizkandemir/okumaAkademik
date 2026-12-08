@@ -84,6 +84,7 @@ const TYPE_SAMPLES: Record<TypeVariant, string> = {
   reading: 'Sabah güneşi Galata Kulesi’nin taşlarını ısıtıyordu.',
   landmark: "Boğaz'a doğru",
   certificateName: 'Ayşe Yılmaz',
+  joinCode: 'KTP 4AA',
 };
 
 const ICONS: { name: string; Icon: ComponentType<IconProps> }[] = [

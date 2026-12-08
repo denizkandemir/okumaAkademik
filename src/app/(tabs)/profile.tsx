@@ -4,13 +4,16 @@ import { StyleSheet, View } from 'react-native';
 import { AppHeader } from '@/design/components/app-header';
 import { AppText } from '@/design/components/app-text';
 import { Button } from '@/design/components/button';
+import { Card } from '@/design/components/card';
 import { Eyebrow } from '@/design/components/eyebrow';
 import { IconButton } from '@/design/components/icon-button';
 import { Screen } from '@/design/components/screen';
 import { StateView } from '@/design/components/state-view';
 import { TextLink } from '@/design/components/text-link';
 import { SlidersIcon } from '@/design/icons';
-import { useAuth } from '@/features/auth/auth-context';
+import { colors } from '@/design/tokens';
+import { useStudentUser } from '@/features/auth/auth-context';
+import type { StudentClassesResponse } from '@/features/classes/classes';
 import type { StatsResponse } from '@/features/game/types';
 import type { MeResponse } from '@/features/placement/types';
 import { AchievementRow, sortAchievements } from '@/features/profile/achievement-row';
@@ -23,7 +26,7 @@ const ACHIEVEMENT_PREVIEW = 3;
 
 /** Profil sekmesi (22-profil): pasaport kartı, istatistikler, şehir mühürleri, başarılar. */
 export default function ProfileScreen() {
-  const { user } = useAuth();
+  const user = useStudentUser();
   // Ders bitip dönünce yeni mühür ve başarılar görünsün diye her odaklanmada tazelenir.
   const { data, error, isLoading, refetch } = useApiQuery<StatsResponse>(
     user ? '/me/stats' : null,
@@ -31,6 +34,10 @@ export default function ProfileScreen() {
   );
   // Seviye belirleme bitince bağlantı metni değişsin diye o da odaklanmada tazelenir.
   const me = useApiQuery<MeResponse>(user ? '/me' : null, { refetchOnFocus: true });
+  // Sınıfa katıl ekranından dönünce yeni sınıf görünsün.
+  const classes = useApiQuery<StudentClassesResponse>(user ? '/me/classes' : null, {
+    refetchOnFocus: true,
+  });
 
   if (!user) return null;
 
@@ -83,6 +90,32 @@ export default function ProfileScreen() {
           />
         </>
       ) : null}
+
+      <AppText variant="heading" accessibilityRole="header" style={styles.section}>
+        Sınıflarım
+      </AppText>
+      {classes.data?.classes.map((item) => (
+        <Card
+          key={item.id}
+          accessible
+          accessibilityLabel={`${item.name}, öğretmenin ${item.teacherName}`}>
+          <AppText variant="bodyStrong">{item.name}</AppText>
+          <AppText variant="secondary" color={colors.textMuted}>
+            Öğretmenin: {item.teacherName}
+          </AppText>
+        </Card>
+      ))}
+      <Card
+        onPress={() => router.push('/join-class')}
+        accessibilityLabel="Sınıfa katıl"
+        accessibilityHint="Öğretmeninin verdiği kodla bir sınıfa katılırsın">
+        <AppText variant="bodyStrong" color={colors.accent}>
+          Sınıfa katıl
+        </AppText>
+        <AppText variant="secondary" color={colors.textMuted}>
+          Öğretmeninin verdiği 6 harfli kodla.
+        </AppText>
+      </Card>
 
       {/* Seviye belirleme kendiliğinden bir kez önerilir; sonra yalnızca buradan açılır. */}
       {me.data ? (

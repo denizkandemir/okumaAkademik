@@ -57,6 +57,21 @@ export const Errors = {
     new AppError(409, 'USERNAME_TAKEN', 'Bu kullanıcı adı alınmış.', {
       username: 'Bu kullanıcı adı alınmış. Başka bir tane dene.',
     }),
+  studentOnly: () =>
+    new AppError(403, 'STUDENT_ONLY', 'Bu bölüm öğrenciler içindir. Öğretmen hesabıyla açılamaz.'),
+  teacherOnly: () => new AppError(403, 'TEACHER_ONLY', 'Bu bölüm öğretmenler içindir.'),
+  invalidJoinCode: () =>
+    new AppError(
+      404,
+      'INVALID_JOIN_CODE',
+      'Bu kodla bir sınıf bulamadık. Kodu kontrol edip tekrar dene.',
+    ),
+  classArchived: () =>
+    new AppError(
+      409,
+      'CLASS_ARCHIVED',
+      'Bu sınıf artık yeni öğrenci almıyor. Öğretmeninden yeni bir kod iste.',
+    ),
   rateLimited: () =>
     new AppError(429, 'RATE_LIMITED', 'Çok fazla deneme yaptın. Biraz bekleyip tekrar dene.'),
   internal: () =>

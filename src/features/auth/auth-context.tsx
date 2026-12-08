@@ -2,7 +2,7 @@ import { createContext, use, useEffect, useState, type PropsWithChildren } from 
 import { Platform } from 'react-native';
 
 import * as authService from './auth-service';
-import type { AuthResponse, SignUpInput, User } from './types';
+import type { AuthResponse, SignUpInput, StudentUser, User } from './types';
 
 import { clearReward } from '@/features/game/reward-store';
 import { clearReminder } from '@/features/reminder/reminder';
@@ -41,6 +41,17 @@ export function useAuth() {
     throw new Error('useAuth, <AuthProvider> içinde kullanılmalı.');
   }
   return value;
+}
+
+/** Öğrenci ekranları için: giriş yapan öğrenci, yoksa (ya da öğretmense) `null`. */
+export function useStudentUser(): StudentUser | null {
+  const { user } = useAuth();
+  return user?.role === 'STUDENT' ? user : null;
+}
+
+/** Uygulamanın eski sürümünün kaydettiği kullanıcıda rol yoktur; o zaman herkes öğrenciydi. */
+function withRole(stored: User | Omit<StudentUser, 'role'>): User {
+  return 'role' in stored ? stored : { ...stored, role: 'STUDENT' };
 }
 
 async function persistSession({ token, user }: AuthResponse) {
@@ -116,7 +127,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const restoreSession = async () => {
       const [token, storedUser] = await Promise.all([
         storage.getItem(storage.StorageKeys.authToken),
-        storage.getJSON<User>(storage.StorageKeys.authUser),
+        storage.getJSON<User | Omit<StudentUser, 'role'>>(storage.StorageKeys.authUser),
       ]);
       if (!token || cancelled) return;
       setAuthToken(token);
@@ -136,7 +147,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         }
         // Ağ ya da sunucu hatası: çocuk internet yokken çıkışa atılmasın, yerel kullanıcıyla devam.
         if (__DEV__) warnUnreachableApi(error);
-        if (storedUser) setUser(storedUser);
+        if (storedUser) setUser(withRole(storedUser));
       }
     };
 

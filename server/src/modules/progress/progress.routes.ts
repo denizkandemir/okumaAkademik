@@ -6,7 +6,7 @@ import { gradeBandOf } from '../../lib/grade-band.js';
 import { toApiLevel } from '../../lib/reading-level.js';
 import { startOfDayInTimeZone } from '../../lib/time.js';
 import { parse } from '../../lib/validation.js';
-import { requireAuth } from '../../plugins/auth.js';
+import { requireStudent } from '../../plugins/auth.js';
 import { loadJourneyState, lockedTextIds, readSecondsSince } from '../journey/journey-state.js';
 import { writeReadingMetric } from './reading-metrics.js';
 
@@ -36,7 +36,7 @@ export async function progressRoutes(app: FastifyInstance) {
   app.addHook('preHandler', app.authenticate);
 
   app.post('/reading-sessions', async (request, reply) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const { textId } = parse(startSchema, request.body);
 
     const text = await prisma.text.findUnique({ where: { id: textId }, select: { id: true } });
@@ -55,7 +55,7 @@ export async function progressRoutes(app: FastifyInstance) {
   });
 
   app.patch('/reading-sessions/:id', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const { id } = parse(sessionParamsSchema, request.params);
     const input = parse(updateSchema, request.body);
 
@@ -104,7 +104,7 @@ export async function progressRoutes(app: FastifyInstance) {
   });
 
   app.get('/me/progress', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const dayStart = startOfDayInTimeZone(new Date());
 
     const [todaySeconds, recent] = await Promise.all([

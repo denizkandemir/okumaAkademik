@@ -20,6 +20,7 @@ describe('POST /auth/register', () => {
       id: expect.any(String),
       username: 'ayse.k',
       name: 'Ayşe',
+      role: 'STUDENT',
       grade: 3,
     });
     expect(response.body).not.toContain('passwordHash');
@@ -174,7 +175,7 @@ describe('GET /me ve oturum', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
-      user: { id: expect.any(String), username: 'ayse', name: 'Ayşe', grade: 3 },
+      user: { id: expect.any(String), username: 'ayse', name: 'Ayşe', role: 'STUDENT', grade: 3 },
       // Yeni kullanıcı seviye belirlemeyi henüz yapmadı.
       needsPlacement: true,
     });
@@ -252,7 +253,7 @@ describe('PATCH /me', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
-      user: { id: expect.any(String), username: 'ayse', name: 'Elif', grade: 3 },
+      user: { id: expect.any(String), username: 'ayse', name: 'Elif', role: 'STUDENT', grade: 3 },
     });
 
     const me = await ctx.app.inject({ method: 'GET', url: '/me', headers: bearer(token) });

@@ -26,6 +26,8 @@ export default function RootLayout() {
 
 function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
   const { user, isLoading } = useAuth();
+  const isStudent = user?.role === 'STUDENT';
+  const isTeacher = user?.role === 'TEACHER';
 
   // Oturum okunmadan guard'lar değerlendirilirse açılan derin bağlantı (ör. /reading/x)
   // login'e yönlendirilip kaybolur. Bu sürede açılış ekranı görünür kalır.
@@ -48,7 +50,8 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
     <ThemeProvider value={navigationTheme}>
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={!!user}>
+        {/* Öğrenci alanı. Öğretmen bu ekranların hiçbirini görmez (sunucu da 403 döner). */}
+        <Stack.Protected guard={isStudent}>
           <Stack.Screen name="(tabs)" />
           {/* Okuma ekranı kendi üst çubuğunu çizer (kapat, ilerleme, yazı boyutu). */}
           <Stack.Screen name="reading/[id]" />
@@ -91,13 +94,20 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
             name="placement"
             options={{ presentation: 'fullScreenModal', gestureEnabled: false }}
           />
+          {/* Sınıfa katıl: Profil'den açılır; kendi geri düğmesini çizer. */}
+          <Stack.Screen name="join-class" />
+        </Stack.Protected>
+
+        {/* Öğretmen alanı (Ö0): telefonda, tablette ve web'de; kendi üst çubuğu ve menüsü var. */}
+        <Stack.Protected guard={isTeacher}>
+          <Stack.Screen name="teacher" />
         </Stack.Protected>
 
         <Stack.Protected guard={!user}>
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
       </Stack>
-      {user ? <WelcomeBackGate /> : null}
+      {isStudent ? <WelcomeBackGate /> : null}
     </ThemeProvider>
   );
 }

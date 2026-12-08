@@ -9,16 +9,24 @@ export type ToggleRowProps = {
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
+  /** Ekran okuyucu için: açık/kapalı anahtar (varsayılan) ya da onay kutusu. */
+  kind?: 'switch' | 'checkbox';
 };
 
 /**
  * Etiket ve sağda açık/kapalı kutusu (panoda adaçayı onay kutusu). Satırın tamamı dokunulabilir;
  * ekran okuyucu "anahtar, açık/kapalı" olarak okur.
  */
-export function ToggleRow({ label, value, onValueChange, disabled = false }: ToggleRowProps) {
+export function ToggleRow({
+  label,
+  value,
+  onValueChange,
+  disabled = false,
+  kind = 'switch',
+}: ToggleRowProps) {
   return (
     <Pressable
-      accessibilityRole="switch"
+      accessibilityRole={kind}
       accessibilityLabel={label}
       accessibilityState={{ checked: value, disabled }}
       disabled={disabled}

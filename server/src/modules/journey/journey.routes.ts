@@ -16,7 +16,7 @@ import {
 import { toApiTheme } from '../../lib/text-theme.js';
 import { startOfDayInTimeZone } from '../../lib/time.js';
 import { parse } from '../../lib/validation.js';
-import { requireAuth } from '../../plugins/auth.js';
+import { requireStudent } from '../../plugins/auth.js';
 import {
   citiesOf,
   loadJourneyState,
@@ -36,7 +36,7 @@ export async function journeyRoutes(app: FastifyInstance) {
 
   /** Ana sayfa: bir şehrin ders yolu (varsayılan: kullanıcının şu anki şehri) ve üst bilgiler. */
   app.get('/me/journey', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const query = parse(journeyQuerySchema, request.query);
 
     const [state, dates, lokum] = await Promise.all([
@@ -95,7 +95,7 @@ export async function journeyRoutes(app: FastifyInstance) {
 
   /** Profil, rozetler ve hatırlatıcılar için özet. */
   app.get('/me/stats', async (request) => {
-    const { user } = requireAuth(request);
+    const { user } = requireStudent(request);
     const now = new Date();
 
     const [state, dates, lokum, todaySeconds, total, lastSession] = await Promise.all([
