@@ -7,14 +7,16 @@ export type StatTileProps = ViewProps & {
   value: string | number;
   label: string;
   align?: 'left' | 'center';
+  /** Etiketin altında küçük ek satır (ör. öğretmen panelinde "geçen haftaya göre +3"). */
+  note?: string;
 };
 
 /** Büyük sayı ve altında etiket (ör. "560 / lokum"). Ekran okuyucu tek parça okur. */
-export function StatTile({ value, label, align = 'left', style, ...rest }: StatTileProps) {
+export function StatTile({ value, label, align = 'left', note, style, ...rest }: StatTileProps) {
   return (
     <View
       accessible
-      accessibilityLabel={`${value} ${label}`}
+      accessibilityLabel={note ? `${value} ${label}. ${note}` : `${value} ${label}`}
       style={[styles.tile, align === 'center' && styles.center, style]}
       {...rest}>
       <AppText variant="title" color={colors.resultNumber} align={align}>
@@ -23,6 +25,11 @@ export function StatTile({ value, label, align = 'left', style, ...rest }: StatT
       <AppText variant="secondary" color={colors.textMuted} align={align}>
         {label}
       </AppText>
+      {note ? (
+        <AppText variant="secondary" color={colors.textMuted} align={align}>
+          {note}
+        </AppText>
+      ) : null}
     </View>
   );
 }

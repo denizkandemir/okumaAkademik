@@ -31,6 +31,8 @@ export const LOKUM = {
   CITY_UNLOCK: 100,
   /** Biten her egzersiz (günde en fazla `EXERCISE_LOKUM_DAILY_LIMIT` egzersiz) */
   EXERCISE: 3,
+  /** Yolculukta henüz kilitli ödev hikâyesi bitince (öğrenci ve ders başına bir kez) */
+  ASSIGNMENT: 5,
 } as const;
 
 /** Günde lokum kazandıran en fazla egzersiz sayısı (Türkiye günü). */

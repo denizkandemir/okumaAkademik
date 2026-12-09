@@ -1,6 +1,7 @@
 import type { PrismaClient } from '../src/db.js';
 import type { Prisma } from '../src/generated/prisma/client.js';
 import {
+  City,
   ExerciseType,
   GradeBand,
   LessonKind,
@@ -17,6 +18,7 @@ import {
   starsFor,
   streakFrom,
 } from '../src/lib/journey.js';
+import { periodStarts } from '../src/lib/periods.js';
 import { readingMetricValues } from '../src/lib/reading-metrics.js';
 import { startOfDayInTimeZone } from '../src/lib/time.js';
 import { hashPassword } from '../src/modules/auth/password.js';
@@ -44,6 +46,10 @@ import {
  * Egzersizler (A1a): serinin geçmiş günlerinden üçünde birer egzersiz (G1: E1, E11, E5; diğerleri:
  * E1, E6, E4), ölçüleri API'deki tür hesabıyla ve +3 lokumuyla. Zaten okunan günlere düştüğü için seri değişmez; bugün egzersiz yoktur, böylece
  * "Bugünün antrenmanı" kartı taze görünür.
+ *
+ * Ödevler (Ö1): demo öğretmenin "4-A Okuma" sınıfındaki etkin ödevin iki hikâyesi (İstanbul 6 ve 7)
+ * ASSIGNMENT_READINGS'teki kullanıcılarca dün ve evvelsi gün okunmuştur. Yolculukta kilitli olan
+ * hikâye "ödev" modundaki gibi yazılır: okuma, cevaplar ve ölçüm, +5 ödev lokumu; ders tamamlanmaz.
  */
 
 export const DEMO_PASSWORD = 'okuma123';
@@ -193,6 +199,22 @@ const DEMO_USERS: DemoUser[] = [
 
 /** Geçmişin başladığı gün (6 hafta önce). */
 const HISTORY_DAYS = 42;
+
+/** Etkin demo ödevinin hikâyeleri (İstanbul'un 6. ve 7. dersleri). */
+const istanbulStory = (position: number) =>
+  seedLessonRows.find((lesson) => lesson.city === City.ISTANBUL && lesson.position === position)!
+    .id;
+const ACTIVE_ASSIGNMENT_LESSONS = [istanbulStory(6), istanbulStory(7)];
+/** Etkin ödev bu kadar gün önce başladı; ödev okumaları başlangıçtan sonraki günlere düşer. */
+const ACTIVE_ASSIGNMENT_STARTED_DAYS_AGO = 3;
+/** Ödevi okuyan demo kullanıcılar: hangi hikâyeyi kaç gün önce (seri günleri; seri değişmez). */
+const ASSIGNMENT_READINGS: Record<string, { lessonId: string; daysAgo: number }[]> = {
+  'demo.istanbul': [
+    { lessonId: ACTIVE_ASSIGNMENT_LESSONS[0]!, daysAgo: 2 },
+    { lessonId: ACTIVE_ASSIGNMENT_LESSONS[1]!, daysAgo: 1 },
+  ],
+  'demo.izmir': [{ lessonId: ACTIVE_ASSIGNMENT_LESSONS[0]!, daysAgo: 1 }],
+};
 /** Sınıfı belirtilmeyen demo kullanıcılar 3. sınıf (G2). */
 const DEMO_GRADE = 3;
 
@@ -501,6 +523,30 @@ export async function seedDemoUsers(prisma: PrismaClient, now: Date): Promise<De
       });
     }
 
+    // Ödev okumaları (Ö1). Yolculukta kilitli hikâye API'deki "ödev" modu gibi: ders tamamlanmaz,
+    // yalnızca bir kez ödev lokumu yazılır. Açık hikâyede yalnızca okuma (tekrar okuma) vardır.
+    for (const [index, reading] of (ASSIGNMENT_READINGS[demo.username] ?? []).entries()) {
+      const textId = textOfLesson.get(reading.lessonId);
+      if (!textId) continue;
+      const endedAt = slotEnd(now, reading.daysAgo, (perDay.get(reading.daysAgo) ?? 0) + 3, 1);
+      addReading(textId, endedAt, wpmOn(reading.daysAgo, 3000 + index), (_, question) =>
+        index === 1 ? question === 0 : false,
+      );
+      const locked = !seedLessonRows
+        .slice(0, demo.completed + 1)
+        .some((lesson) => lesson.id === reading.lessonId);
+      if (locked) {
+        lokum.push({
+          userId,
+          lessonId: reading.lessonId,
+          amount: LOKUM.ASSIGNMENT,
+          reason: LokumReason.ASSIGNMENT,
+          level: null,
+          createdAt: new Date(endedAt.getTime() + 90 * SECOND),
+        });
+      }
+    }
+
     await prisma.readingSession.createMany({ data: sessions });
     await prisma.questionAttempt.createMany({ data: attempts });
     await prisma.readingMetric.createMany({ data: metrics });
@@ -745,5 +791,51 @@ export async function seedDemoTeacher(prisma: PrismaClient, now: Date) {
       })),
     });
   }
-  return { username: DEMO_TEACHER.username, classes: DEMO_CLASSES };
+
+  // Ödevler: her çalışmada silinip yeniden yazılır (sabit kimlikler; dersler ve hedefler cascade).
+  const dayKey = (offset: number) =>
+    new Date(Date.parse(`${periodStarts('day', now).current}T00:00:00Z`) + offset * DAY);
+  const assignments = [
+    {
+      id: 'seed-assignment-4a-aktif',
+      title: 'Bu haftanın hikâyeleri',
+      note: 'Her hikâyeyi sesli oku, sonra Pırıl’ın sorularını cevapla.',
+      startsOn: dayKey(-ACTIVE_ASSIGNMENT_STARTED_DAYS_AGO),
+      dueOn: dayKey(7),
+      lessonIds: ACTIVE_ASSIGNMENT_LESSONS,
+    },
+    {
+      id: 'seed-assignment-4a-gecmis',
+      title: 'Tekrar okuması',
+      note: null,
+      startsOn: dayKey(-21),
+      dueOn: dayKey(-14),
+      lessonIds: [istanbulStory(2), istanbulStory(3)],
+    },
+  ];
+  await prisma.assignment.deleteMany({ where: { id: { in: assignments.map(({ id }) => id) } } });
+  for (const { lessonIds, ...assignment } of assignments) {
+    await prisma.assignment.create({
+      data: {
+        ...assignment,
+        classId: 'seed-class-4a',
+        teacherId,
+        lessons: {
+          create: lessonIds.map((lessonId, index) => ({ lessonId, position: index + 1 })),
+        },
+      },
+    });
+  }
+
+  return {
+    username: DEMO_TEACHER.username,
+    classes: DEMO_CLASSES,
+    assignments: assignments.map((assignment) => ({
+      id: assignment.id,
+      title: assignment.title,
+      startsOn: assignment.startsOn.toISOString().slice(0, 10),
+      dueOn: assignment.dueOn.toISOString().slice(0, 10),
+      lessons: assignment.lessonIds.join(', '),
+    })),
+  };
 }

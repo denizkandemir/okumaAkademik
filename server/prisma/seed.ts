@@ -354,6 +354,8 @@ async function seedUsers(contentSummary: string) {
       üyeler: item.members.join(', ') || '(boş)',
     })),
   );
+  console.log('\nDemo ödevler (4-A Okuma):');
+  console.table(demoTeacher.assignments);
 }
 
 try {

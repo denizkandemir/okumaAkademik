@@ -57,6 +57,12 @@ erDiagram
     users ||--o{ classes : "öğretmen açar"
     classes ||--o{ class_members : "üyeleri"
     users ||--o{ class_members : "öğrenci katılır"
+    classes ||--o{ assignments : "ödevleri"
+    users ||--o{ assignments : "öğretmen verir"
+    assignments ||--|{ assignment_lessons : "hikâyeleri"
+    lessons ||--o{ assignment_lessons : "ödevde"
+    assignments ||--o{ assignment_targets : "seçilen öğrenciler"
+    users ||--o{ assignment_targets : "öğrenci"
 
     users {
         text id PK
@@ -238,6 +244,27 @@ erDiagram
         text user_id PK,FK "öğrenci"
         timestamptz joined_at
     }
+    assignments {
+        text id PK
+        text class_id FK
+        text teacher_id FK "öğretmen"
+        text title "1-60, boş olabilir"
+        text note "0-200, boş olabilir"
+        date starts_on
+        date due_on ">= starts_on"
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at "silinince dolu"
+    }
+    assignment_lessons {
+        text assignment_id PK,FK
+        text lesson_id PK,FK "hikâye"
+        int position "1-5"
+    }
+    assignment_targets {
+        text assignment_id PK,FK
+        text user_id PK,FK "öğrenci"
+    }
 ```
 
 - Bir kullanıcının birden çok **giriş oturumu** (farklı cihazlar) ve birden çok **okuma kaydı**
@@ -306,6 +333,40 @@ olabilir. Yalnızca öğrenciler üye olabilir (kodda denetlenir, testle doğrul
 öğrenci (ya da velisi) öğretmenin okuma istatistiklerini göreceğini onaylar. **Öğrenci ya da sınıf
 silinirse üyelik de silinir** (`ON DELETE CASCADE`); öğretmenin öğrenciyi çıkarması yalnızca bu
 satırı siler, öğrencinin kendi verisine dokunmaz.
+
+### `assignments` — hikâye ödevleri (Ö1)
+
+Öğretmenin bir sınıfa verdiği ödev. **Durumu saklanmaz ve elle işaretlenmez**; okumalardan
+`v_assignment_progress` görünümüyle hesaplanır.
+
+| Kolon        | Açıklama                                                                          |
+| ------------ | --------------------------------------------------------------------------------- |
+| `id`         | cuid; seed'deki ödevlerde okunur kimlik (ör. `seed-assignment-4a-aktif`)          |
+| `class_id`   | Ödevin verildiği sınıf                                                            |
+| `teacher_id` | Ödevi veren öğretmen                                                              |
+| `title`      | İsteğe bağlı başlık, 1-60 karakter                                                |
+| `note`       | Öğrencilere gösterilen isteğe bağlı not, en fazla 200 karakter                    |
+| `starts_on`  | Başlangıç günü (Türkiye saati); bu günden önce başlayan okumalar sayılmaz         |
+| `due_on`     | Bitiş günü; başlangıçtan önce olamaz. Sonra bitirilen hikâye "geç" sayılır        |
+| `deleted_at` | Silinme zamanı; doluysa ödev hiçbir yerde görünmez (satır ve okumalar kalır)      |
+
+Kısıtlar: `assignments_title_length_check`, `assignments_note_length_check`,
+`assignments_dates_check` (`due_on >= starts_on`). Sınıf ya da öğretmen silinirse ödev de silinir.
+Oluşturulduktan sonra yalnızca başlık, not ve bitiş değişir; dersler ve hedefler değişmez (silinip
+yeniden verilir).
+
+### `assignment_lessons` — ödevin hikâyeleri (Ö1)
+
+Birincil anahtar `(assignment_id, lesson_id)`; ödev başına 1-5 hikâye, `position` ödevdeki sıradır
+(`assignment_lessons_assignment_id_position_key`, `assignment_lessons_position_range_check`).
+Sandık ödev olamaz (kodda denetlenir). Öğretmen dersi seçer; her öğrenci kendi grubunun metnini
+okur (yoksa G2).
+
+### `assignment_targets` — ödevin verildiği öğrenciler (Ö1)
+
+Birincil anahtar `(assignment_id, user_id)`. **Bir ödevin hiç satırı yoksa ödev bütün sınıfındır.**
+Hedefler verilirken sınıfın üyesi olmalıdır (kodda denetlenir). Sınıftan çıkarılan öğrenci ödevi
+artık görmez; öğretmen de onun durumunu görmez (görünüm şu anki üyelikle süzer).
 
 ### `auth_sessions` — giriş oturumları
 
@@ -575,6 +636,10 @@ Egzersiz (`EXERCISE`) satırı egzersizin ilk bitişinde yazılır: +3 lokum, T�
 3 egzersiz; `exercise_session_id` ödülü doğuran egzersizdir (tekil: bir egzersize bir ödül).
 Egzersizler seviyeyi ve şehri hiçbir zaman değiştirmez.
 
+Ödev (`ASSIGNMENT`) satırı, yolculukta henüz kilitli bir ödev hikâyesi "ödev" modunda bitirilince
+yazılır: +5 lokum, **öğrenci ve ders başına bir kez** (kısmi tekil index
+`lokum_entries_user_id_lesson_id_assignment_key`); `lesson_id` ödevdeki derstir. Bkz. Oyun kuralları.
+
 Kısıtlar: `lokum_entries_amount_positive_check` (> 0), `lokum_entries_level_check` (`level`
 yalnızca `LEVEL_UP`'ta, 2-30), `lokum_entries_exercise_session_check` (egzersiz yalnızca
 `EXERCISE`'ta).
@@ -646,12 +711,20 @@ Kaynak: [`docs/tasarim/README.md`](../../docs/tasarim/README.md) "Oyun kurallar�
 - **Açılma:** İstanbul'un ilk dersi hep açıktır; diğer her ders, yolculuk sırasında (şehir sırası,
   sonra `position`) bir önceki ders bitince açılır. Kilitli dersin metni kitaplıkta görünmez,
   açılamaz ve okunmaya başlanamaz (403).
+- **Ödev modu (Ö1):** kilitli bir hikâye öğrencinin ödeviyse (ödev başlamış, bitişinin üstünden en
+  fazla 7 gün geçmiş, sınıf arşivlenmemiş) aynı uçlarla (`GET /lessons/:id` → `mode: "assignment"`,
+  `POST /reading-sessions`, `/answers`, `/complete`) okunur. Okuma, cevaplar ve `reading_metrics`
+  her zamanki gibi yazılır; ders tamamlanmaz, seviye, şehir ve dersin lokumu değişmez; yalnızca bir
+  kez +5 `ASSIGNMENT` lokumu verilir. Öğrenci sonra yolculukta derse gelince ders normal çalışır.
+  Kitaplık ve egzersizler değişmez.
 - **Seviye** = 1 + ⌊bitirilen ders / 2⌋, en fazla 30. **Şehir** seviyeden gelir: 1-5 İstanbul,
   6-10 İzmir, 11-15 Efes, 16-20 Antalya, 21-25 Kapadokya, 26-30 Van. Bir şehrin 10. dersi bitince
   seviye bir sonraki şehrin ilk seviyesine geçer ve şehir açılır.
 - **İlk deneme:** dersin ilk tamamlanışından önce soruya verilen ilk cevap; hangi okumada verildiği
   fark etmez. `/answers`'ta gösterilen lokum da aynı kurala uyar. Tekrar oynamada yalnızca o
-  okumanın ilk cevaplarına bakılır (yalnızca en iyi yıldız için).
+  okumanın ilk cevaplarına bakılır (yalnızca en iyi yıldız için). Ödev modunda verilen cevaplar da
+  bu kurala girer: öğrenci derse yolculukta gelince ödevdeki ilk cevapları o dersin ilk denemesi
+  sayılır.
 - **Yıldız:** 3 soru da ilk denemede doğru → 3, ikisi → 2, diğer → 1. Sandıkta yıldız yok.
 - **Lokum:** hikâye 5 + ilk denemede doğru her soru için 5 (en fazla 20), sandık 30, seviye atlama
   50, yeni şehir 100. Yalnızca dersin ilk tamamlanışında verilir. Yanıtı kaybolan tamamlama isteği
@@ -671,7 +744,7 @@ kolonları **Türkiye saatiyle**, saniyeye yuvarlanmış olarak gösterilir.
 
 ### `v_user_summary` — kullanıcı özeti
 
-Her kullanıcı için bir satır (hiç okumamış olanlar dahil).
+Her öğrenci için bir satır (hiç okumamış olanlar dahil). Öğretmenler listelenmez (Ö1).
 
 | Kolon                       | Açıklama                                |
 | --------------------------- | --------------------------------------- |
@@ -706,7 +779,7 @@ Her okuma kaydı için bir satır, en yeniden eskiye.
 
 ### `v_user_journey` — yolculuk özeti
 
-Her kullanıcı için bir satır. Değerler koddakiyle aynı kurallarla SQL'de türetilir (bkz.
+Her öğrenci için bir satır (öğretmenler listelenmez). Değerler koddakiyle aynı kurallarla SQL'de türetilir (bkz.
 [Oyun kuralları](#oyun-kuralları)); bir kural değişirse ikisi birlikte güncellenmelidir.
 
 | Kolon                       | Açıklama                                             |
@@ -734,6 +807,8 @@ Aşağıdaki özetlerin kaynağıdır.
 Okuma × soru türü başına bir satır: `questions_answered`, `first_try_correct` (bu okumadaki ilk
 cevabı doğru olan), `wrong_attempts` (yanlış cevap sayısı). Not: burada ilk deneme **o okumanın**
 ilk cevabıdır; yıldızdaki "dersin ilk tamamlanışından önceki ilk cevap" kuralı değil.
+`is_placement` seviye belirleme okumalarını işaretler; öğretmen panelindeki soru türü sonuçları
+onları saymaz.
 
 ### `v_student_daily`, `v_student_weekly`, `v_student_monthly` — öğrenci özetleri
 
@@ -795,6 +870,43 @@ okur ve şu anki ile önceki dönemi döner:
 
 Dönemde okuma yoksa sayılar 0, `medianWpm` ve `comprehension` null. `baseline` en son seviye
 belirleme sonucudur (`user_baselines`); hiç yapılmadıysa null.
+
+### `v_assignment_progress` — ödev durumu (Ö1)
+
+Ödev × öğrenci × ders başına bir satır; öğretmen paneli ve öğrencinin uygulaması aynı sayıları buradan
+okur. Hedef: ödevin `assignment_targets` satırları, yoksa bütün sınıf; her durumda sınıfın **şu
+anki** üyeleri. Silinen ödevler yoktur.
+
+| Kolon                | Açıklama                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------- |
+| `status`             | `DONE`: başlangıç gününden sonra başlamış, bitmiş ve sorularla ölçülmüş okuma var (`questions_total` dolu); `STARTED`: başlangıçtan sonra açılmış okuma var; `NOT_STARTED`: yok |
+| `done_on`            | Dersi bitiren ilk okumanın günü (Türkiye saati, okumanın başladığı gün)                           |
+| `is_late`            | `done_on > due_on`                                                                                |
+| `comprehension`      | O ilk okumanın ilk deneme anlaması (0-1)                                                          |
+| `reading_session_id` | O ilk okuma                                                                                        |
+
+Dersin herhangi bir grup metninin okuması sayılır (yolculukta, tekrar okumada ya da ödev modunda).
+Öğrencinin ödevdeki toplam durumu kodda (`studentAssignmentStatus`): bütün dersler `DONE` ise
+`DONE`, biri bile başladıysa `STARTED`. Ödevin anlaması, biten derslerin anlamalarının ortalamasıdır.
+
+### Öğretmen paneli uçları (Ö1)
+
+Hepsi `requireTeacher` ve sınıf sahipliğiyle; başka öğretmenin sınıfı, ödevi ya da sınıftan
+çıkarılmış öğrenci 404 döner. Sınıf düzeyindeki toplamalar yalnızca yukarıdaki görünümleri okur.
+
+- `GET /teacher/classes/:id/summary?period=week|month`: şu anki ve önceki dönem için `activeCount`
+  (dönemde okuma ya da egzersiz **bitiren** üye), `readMinutes`, `textsRead` (okunan farklı metin,
+  kitaplık dahil), `medianWpm` (öğrencilerin dönem ortancalarının ortancası), `comprehension`
+  (öğrencilerin dönem anlamalarının ortalaması), `rushedCount`, `inactiveCount` (dönemde hiç okuma
+  ya da egzersiz **açmamış** üye). Şu anki dönemde ayrıca `inactive` (id, ad) ve `weakestTypes`
+  (en az 5 cevaplı türlerden ilk deneme oranı en düşük 3; seviye belirleme hariç).
+- `GET /teacher/classes/:id/students/:userId`: seviye, şehir, seri, lokum, son etkinlik, başlangıç
+  ölçümü, son 8 hafta (`v_student_weekly`; boş hafta null), soru türleri (tüm zamanlar), son 10
+  okuma, bu sınıftaki ödevleri.
+- `GET /teacher/lessons`: ödev verilebilecek hikâyeler ve grup metinleri (sandık yok).
+- Ödevler: `GET|POST /teacher/classes/:id/assignments`, `GET|PATCH|DELETE /teacher/assignments/:id`.
+- Öğrenci: `GET /me/assignments` (arşivlenmemiş sınıflarından, başlamış ve bitişinin üstünden en fazla
+  7 gün geçmiş ödevler).
 
 Örnek sorgular:
 
@@ -910,6 +1022,17 @@ sınıflarını aşağıdaki hâline döndürür (ad, kod, arşiv durumu ve üye
 | ----------- | --------------- | ----- | ------------ | ---------------------------------------------------------------- |
 | `4-A Okuma` | `seed-class-4a` | 4     | `KTP4AA`     | `demo.istanbul`, `demo.izmir`, `demo.efes`, `demo.g1`, `demo.g3` |
 | `5-B Okuma` | `seed-class-5b` | 5     | `KTP5BB`     | (boş)                                                            |
+
+**Demo ödevler (Ö1):** `4-A Okuma`'da, her seed'de "bugün"e göre yeniden yazılır (bütün sınıfa):
+
+| Ödev                        | Tarihler                       | Hikâyeler                        | Durum (seed sonrası)                                      |
+| --------------------------- | ------------------------------ | -------------------------------- | --------------------------------------------------------- |
+| `seed-assignment-4a-aktif`  | 3 gün önce → 7 gün sonra, notlu | İstanbul 6 ve 7                  | `demo.istanbul` ikisini, `demo.izmir` birini bitirdi; diğerleri başlamadı |
+| `seed-assignment-4a-gecmis` | 21 gün önce → 14 gün önce       | İstanbul 2 ve 3                  | Yolculuk geçmişinden hesaplanır (ör. `demo.istanbul` bitirdi) |
+
+`demo.istanbul` için İstanbul 6 ve 7 yolculukta kilitlidir: dün ve evvelsi gün "ödev" modunda
+okunmuştur (okuma, cevaplar, ölçüm ve 2 × 5 `ASSIGNMENT` lokumu; ders tamamlanmadı, seviye 3 kalır).
+`demo.izmir` İstanbul 6'yı dün yeniden okudu. Bu okumalar zaten seri günlerine düşer; seri değişmez.
 
 **Okuma geçmişi (A0):** son 6 haftaya yayılır. Seriden önceki haftalarda haftada üç seyrek gün
 okunur (art arda iki gün yok, serinin bir gün öncesi boş; seri ve en iyi seri değişmez), sonra seri

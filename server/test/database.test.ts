@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { createPrismaClient } from '../src/db.js';
 import { startOfDayInTimeZone } from '../src/lib/time.js';
-import { bearer, completeLessonsDirectly, registerUser, useTestContext } from './helpers.js';
+import {
+  bearer,
+  completeLessonsDirectly,
+  loginTeacher,
+  registerUser,
+  useTestContext,
+} from './helpers.js';
 import { getTestDatabaseUrl } from './test-db.js';
 
 /** Veritabanının SQL araçlarından okunabilirliği: açıklamalar ve rapor görünümleri. */
@@ -25,6 +31,11 @@ const TABLES = [
   'user_baselines',
   'exercise_items',
   'exercise_sessions',
+  'classes',
+  'class_members',
+  'assignments',
+  'assignment_lessons',
+  'assignment_targets',
 ];
 const VIEWS = [
   'v_user_summary',
@@ -37,6 +48,7 @@ const VIEWS = [
   'v_student_weekly',
   'v_student_monthly',
   'v_exercise_sessions',
+  'v_assignment_progress',
 ];
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -168,6 +180,19 @@ describe('veritabanı şeması', () => {
       lokum: 70,
       streak: 2,
     });
+  });
+
+  it('öğretmenler v_user_summary ve v_user_journey görünümlerinde yer almaz (Ö1)', async () => {
+    await registerUser(ctx.app, { username: 'ayse' });
+    await loginTeacher(ctx, { username: 'ogretmen' });
+    const summary = await ctx.prisma.$queryRaw<
+      { username: string }[]
+    >`SELECT username FROM v_user_summary`;
+    const journey = await ctx.prisma.$queryRaw<
+      { username: string }[]
+    >`SELECT username FROM v_user_journey`;
+    expect(summary.map((row) => row.username)).toEqual(['ayse']);
+    expect(journey.map((row) => row.username)).toEqual(['ayse']);
   });
 });
 

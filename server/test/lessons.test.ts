@@ -132,6 +132,7 @@ describe('GET /lessons/:id', () => {
       summary:
         'Rüzgârda yuvası düşen minik serçe Pıtır’ın, arkadaşlarıyla yeni bir yuva kurma hikâyesi.',
       status: 'current',
+      mode: 'journey',
       bestStars: null,
       maxLokum: 20,
     });
@@ -315,11 +316,12 @@ describe('POST /lessons/:id/complete', () => {
     const response = await complete(token, FIRST.id, readingSessionId);
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
+      mode: 'journey',
       firstTime: true,
       stars: 3,
       firstTryCorrect: 3,
       durationSeconds: 134,
-      lokum: { lesson: 20, levelUp: 0, cityUnlock: 0, total: 20, balance: 20 },
+      lokum: { lesson: 20, levelUp: 0, cityUnlock: 0, assignment: 0, total: 20, balance: 20 },
       level: { before: 1, after: 1, leveledUp: false },
       cityUnlocked: null,
       finished: false,

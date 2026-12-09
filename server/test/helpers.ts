@@ -19,6 +19,7 @@ import { GradeBand, LessonKind } from '../src/generated/prisma/enums.js';
 import { toApiCity, type ApiCityId } from '../src/lib/city.js';
 import { loadConfig } from '../src/config.js';
 import { createPrismaClient, type PrismaClient } from '../src/db.js';
+import { periodStarts } from '../src/lib/periods.js';
 import { createTeacher } from '../src/modules/teacher/create-teacher.js';
 import { getTestDatabaseUrl } from './test-db.js';
 
@@ -139,4 +140,61 @@ export async function completeLessonsDirectly(prisma: PrismaClient, userId: stri
       bestStars: lesson.kind === LessonKind.STORY ? 3 : null,
     })),
   });
+}
+
+/** Bugünden (Türkiye günü) `offset` gün sonrası, "YYYY-MM-DD" (geçmiş için negatif). */
+export function dayFromToday(offset: number): string {
+  const today = Date.parse(`${periodStarts('day', new Date()).current}T00:00:00Z`);
+  return new Date(today + offset * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Doğrudan veritabanına bir okuma ve ölçümü yazar (API'den bağımsız, bilinen veriyle test için).
+ * `questions` verilmezse kitaplık okuması gibi anlamasızdır; `completed: false` ise ölçüm yazılmaz.
+ */
+export async function insertReading(
+  prisma: PrismaClient,
+  input: {
+    userId: string;
+    textId: string;
+    startedAt: Date;
+    wpm?: number;
+    questions?: { total: number; firstTryCorrect: number };
+    rushed?: boolean;
+    completed?: boolean;
+  },
+) {
+  const wordCount = 120;
+  const wpm = input.wpm ?? 100;
+  const durationSeconds = Math.round((wordCount * 60) / wpm);
+  const completed = input.completed ?? true;
+  const session = await prisma.readingSession.create({
+    data: {
+      userId: input.userId,
+      textId: input.textId,
+      startedAt: input.startedAt,
+      endedAt: new Date(input.startedAt.getTime() + durationSeconds * 1000),
+      durationSeconds,
+      progress: completed ? 1 : 0.5,
+      completed,
+    },
+    select: { id: true },
+  });
+  if (completed) {
+    const q = input.questions;
+    await prisma.readingMetric.create({
+      data: {
+        readingSessionId: session.id,
+        gradeBand: GradeBand.G2,
+        wordCount,
+        durationSeconds,
+        wordsPerMinute: wpm,
+        questionsTotal: q?.total ?? null,
+        firstTryCorrect: q?.firstTryCorrect ?? null,
+        comprehension: q ? Math.round((q.firstTryCorrect / q.total) * 100) / 100 : null,
+        rushed: input.rushed ?? false,
+      },
+    });
+  }
+  return session.id;
 }

@@ -211,6 +211,14 @@ export const colors = {
     nextStop: '#FFFCF3C9',
     nextStopBorder: '#E7DFCB',
   },
+  /** Öğretmen paneli grafikleri (Ö1): anlama çubuk, hız çizgi, başlangıç kesikli çizgi. */
+  chart: {
+    comprehension: '#719A83',
+    speed: '#AF6044',
+    baseline: '#8E7149',
+    grid: '#EAE6DC',
+    track: '#E9E7DA',
+  },
   /** Yüzen kartların yumuşak gölgesi (ör. sözlük kartı). */
   shadow: '#303B4229',
   /** Geçişlerin saydam ucu (zemin renginin saydamı). */
