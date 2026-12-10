@@ -84,3 +84,24 @@ export const STATUS_LABELS = {
   STARTED: 'Başladı',
   NOT_STARTED: 'Başlamadı',
 } as const;
+
+const MONTHS_LONG = [
+  'Ocak',
+  'Şubat',
+  'Mart',
+  'Nisan',
+  'Mayıs',
+  'Haziran',
+  'Temmuz',
+  'Ağustos',
+  'Eylül',
+  'Ekim',
+  'Kasım',
+  'Aralık',
+];
+
+/** "YYYY-AA-GG" günü → "15 Aralık". */
+export function formatDayKeyLong(key: string): string {
+  const [, month, day] = key.split('-').map(Number);
+  return `${day} ${MONTHS_LONG[(month ?? 1) - 1]}`;
+}

@@ -1,4 +1,11 @@
-import type { ClassResponse, TeacherClass } from './types';
+import type {
+  AssignmentResponse,
+  AssignmentSummary,
+  ClassResponse,
+  CreateAssignmentInput,
+  TeacherClass,
+  UpdateAssignmentInput,
+} from './types';
 
 import { api } from '@/lib/api';
 
@@ -26,4 +33,28 @@ export async function regenerateCode(id: string): Promise<TeacherClass> {
 
 export async function removeMember(classId: string, userId: string): Promise<void> {
   await api.delete<void>(`/teacher/classes/${classId}/members/${userId}`);
+}
+
+export async function createAssignment(
+  classId: string,
+  input: CreateAssignmentInput,
+): Promise<AssignmentSummary> {
+  const { assignment } = await api.post<AssignmentResponse>(
+    `/teacher/classes/${classId}/assignments`,
+    input,
+  );
+  return assignment;
+}
+
+/** Başlık, not ve bitiş günü değişebilir; hikâyeler ve öğrenciler değişmez. */
+export async function updateAssignment(
+  id: string,
+  input: UpdateAssignmentInput,
+): Promise<AssignmentSummary> {
+  const { assignment } = await api.patch<AssignmentResponse>(`/teacher/assignments/${id}`, input);
+  return assignment;
+}
+
+export async function deleteAssignment(id: string): Promise<void> {
+  await api.delete<void>(`/teacher/assignments/${id}`);
 }

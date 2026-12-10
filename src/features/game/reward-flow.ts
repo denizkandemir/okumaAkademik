@@ -11,7 +11,8 @@ const ORDER: RewardScreen[] = ['level-up', 'city-unlocked', 'finale'];
 
 function isDue(step: RewardScreen, reward: Reward) {
   const { result } = reward;
-  if (!result.firstTime) return false;
+  // Ödev modu yolculuğu ilerletmez: seviye, şehir ve final ekranı yok.
+  if (!result.firstTime || result.mode === 'assignment') return false;
   if (step === 'level-up') return result.level.leveledUp;
   if (step === 'city-unlocked') return result.cityUnlocked !== null;
   if (step === 'finale') return result.finished;

@@ -55,6 +55,8 @@ type QuizViewProps = {
   /** Geri onayının metni ve "BIRAK" sonrası. */
   leaveMessage: string;
   onLeave: () => void;
+  /** Doğru cevapta "+5 lokum" gösterilsin mi; ödev modunda soru lokumu yok. Varsayılan `true`. */
+  showLokum?: boolean;
 };
 
 /**
@@ -70,6 +72,7 @@ export function QuizView({
   completeErrorTitle,
   leaveMessage,
   onLeave,
+  showLokum = true,
 }: QuizViewProps) {
   const insets = useSafeAreaInsets();
   const questions = [...unsorted].sort((a, b) => a.position - b.position);
@@ -241,7 +244,7 @@ export function QuizView({
                   tone="right"
                   title="Evet, tam da öyle!"
                   text={feedback.explanation}
-                  extra={feedback.lokum > 0 ? `+${feedback.lokum} lokum` : undefined}
+                  extra={showLokum && feedback.lokum > 0 ? `+${feedback.lokum} lokum` : undefined}
                 />
               ) : (
                 <FeedbackPanel

@@ -180,7 +180,16 @@ export default function TeacherClassScreen() {
     if (tab === 'odevler') {
       const { data, error, isLoading, refetch } = assignmentsQuery;
       return data ? (
-        <AssignmentsTab data={data} />
+        <AssignmentsTab
+          data={data}
+          canCreate={!item?.archived}
+          onNew={() =>
+            id && router.push({ pathname: '/teacher/class/[id]/new-assignment', params: { id } })
+          }
+          onOpen={(assignmentId) =>
+            router.push({ pathname: '/teacher/assignment/[id]', params: { id: assignmentId } })
+          }
+        />
       ) : (
         <StateView
           isLoading={isLoading}

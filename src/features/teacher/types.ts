@@ -155,3 +155,37 @@ export type AssignmentSummary = Assignment & {
 
 /** GET /teacher/classes/:id/assignments */
 export type ClassAssignmentsResponse = { active: AssignmentSummary[]; past: AssignmentSummary[] };
+
+/** GET /teacher/lessons: ödev verilebilecek hikâyeler, yolculuk sırasıyla (sandık yok). */
+export type CatalogResponse = {
+  lessons: {
+    id: string;
+    city: CityId;
+    position: number;
+    title: string;
+    summary: string;
+    gradeBands: string[];
+  }[];
+};
+
+/** POST /teacher/classes/:id/assignments gövdesi; `studentIds` yoksa bütün sınıf. */
+export type CreateAssignmentInput = {
+  title?: string;
+  note?: string;
+  startsOn: string;
+  dueOn: string;
+  lessonIds: string[];
+  studentIds?: string[];
+};
+
+/** PATCH /teacher/assignments/:id gövdesi; boş metin başlığı ya da notu siler. */
+export type UpdateAssignmentInput = { title?: string; note?: string; dueOn?: string };
+
+/** POST ve PATCH yanıtı. */
+export type AssignmentResponse = { assignment: AssignmentSummary };
+
+/** GET /teacher/assignments/:id: hedeflenen (şu anki) öğrenciler, ad sırasıyla. */
+export type AssignmentDetailResponse = {
+  assignment: AssignmentSummary;
+  students: ({ id: string; name: string } & StudentAssignmentProgress)[];
+};

@@ -24,10 +24,19 @@ export default function LessonCompleteScreen() {
   const { result } = reward;
   const best = reward.bestStars ?? result.stars ?? 0;
 
+  const homework = result.mode === 'assignment';
   const tiles: ResultTile[] = [];
-  // Ödül yalnızca ilk tamamlanışta verilir; tekrar okumada en iyi sonuç gösterilir.
-  if (result.firstTime) tiles.push({ value: `+${result.lokum.lesson}`, label: 'lokum' });
-  else tiles.push({ value: `${best}/3`, label: 'en iyi yıldız' });
+  if (homework) {
+    // Ödev modunda yıldız yok; ödev lokumu hikâye başına bir kez.
+    if (result.lokum.assignment > 0) {
+      tiles.push({ value: `+${result.lokum.assignment}`, label: 'ödev lokumu' });
+    }
+  } else if (result.firstTime) {
+    // Ödül yalnızca ilk tamamlanışta verilir; tekrar okumada en iyi sonuç gösterilir.
+    tiles.push({ value: `+${result.lokum.lesson}`, label: 'lokum' });
+  } else {
+    tiles.push({ value: `${best}/3`, label: 'en iyi yıldız' });
+  }
   if (result.firstTryCorrect != null) {
     tiles.push({ value: `${result.firstTryCorrect}/3`, label: 'ilk denemede doğru' });
   }
@@ -41,8 +50,14 @@ export default function LessonCompleteScreen() {
   return (
     <LessonResultView
       storyTitle={reward.lessonTitle}
-      heading={result.firstTime ? 'Hikâyeye iz bıraktın!' : 'Yeniden okudun!'}
-      stars={result.stars}
+      heading={
+        homework
+          ? 'Ödev hikâyesini bitirdin!'
+          : result.firstTime
+            ? 'Hikâyeye iz bıraktın!'
+            : 'Yeniden okudun!'
+      }
+      stars={homework ? null : result.stars}
       tiles={tiles}
       buttonTitle={hasNext ? 'ÖDÜLÜMÜ GÖR' : 'HARİTAYA DÖN'}
       buttonLabel={hasNext ? 'Ödülümü gör' : 'Haritaya dön'}

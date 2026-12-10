@@ -17,6 +17,7 @@ import { AppHeader } from '@/design/components/app-header';
 import { AppText } from '@/design/components/app-text';
 import { StateView } from '@/design/components/state-view';
 import { colors, radius, size } from '@/design/tokens';
+import { AssignmentCard } from '@/features/assignments/assignment-card';
 import { TrainingCard } from '@/features/exercises/training-card';
 import { ChapterBar } from '@/features/game/home/chapter-bar';
 import { CityPreviewSheet } from '@/features/game/home/city-preview-sheet';
@@ -130,7 +131,16 @@ export default function HomeScreen() {
         </Pressable>
       ) : null}
       {viewingOther ? null : (
-        <TrainingCard collapsed={trainingCollapsed} onExpand={() => setTrainingCollapsed(false)} />
+        <>
+          <AssignmentCard
+            collapsed={trainingCollapsed}
+            onExpand={() => setTrainingCollapsed(false)}
+          />
+          <TrainingCard
+            collapsed={trainingCollapsed}
+            onExpand={() => setTrainingCollapsed(false)}
+          />
+        </>
       )}
 
       <ScrollView
