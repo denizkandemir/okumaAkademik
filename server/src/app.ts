@@ -2,6 +2,8 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 
 import type { Config } from './config.js';
 import type { PrismaClient } from './db.js';
+import { studentAssignmentsRoutes } from './modules/assignments/student-assignments.routes.js';
+import { teacherAssignmentsRoutes } from './modules/assignments/teacher-assignments.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { exercisesRoutes } from './modules/exercises/exercises.routes.js';
 import { journeyRoutes } from './modules/journey/journey.routes.js';
@@ -11,6 +13,7 @@ import { placementRoutes } from './modules/placement/placement.routes.js';
 import { progressRoutes } from './modules/progress/progress.routes.js';
 import { studentClassesRoutes } from './modules/classes/student-classes.routes.js';
 import { teacherClassesRoutes } from './modules/classes/teacher-classes.routes.js';
+import { teacherPanelRoutes } from './modules/teacher/teacher-panel.routes.js';
 import { textsRoutes } from './modules/texts/texts.routes.js';
 import authPlugin from './plugins/auth.js';
 import corsPlugin from './plugins/cors.js';
@@ -62,6 +65,9 @@ export async function buildApp({
   await app.register(exercisesRoutes);
   await app.register(teacherClassesRoutes);
   await app.register(studentClassesRoutes);
+  await app.register(teacherPanelRoutes);
+  await app.register(teacherAssignmentsRoutes);
+  await app.register(studentAssignmentsRoutes);
 
   return app;
 }

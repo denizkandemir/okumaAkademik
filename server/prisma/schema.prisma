@@ -111,6 +111,10 @@ model User {
   teachingClasses   Class[]
   /// Öğrencinin üye olduğu sınıflar
   classMemberships  ClassMember[]
+  /// Öğretmenin verdiği ödevler
+  givenAssignments  Assignment[]
+  /// Öğrenciye özel verilen ödevler (hedef olarak seçildiği)
+  assignmentTargets AssignmentTarget[]
 
   @@map("users")
 }
@@ -346,6 +350,8 @@ enum LokumReason {
   CITY_UNLOCK
   /// Egzersiz bitti (3; günde en fazla 3 egzersiz ödüllendirilir)
   EXERCISE
+  /// Ödev hikâyesi, yolculukta henüz kilitliyken okundu (5; öğrenci ve ders başına bir kez)
+  ASSIGNMENT
 
   @@map("lokum_reason")
 }
@@ -375,6 +381,8 @@ model Lesson {
   completions  LessonCompletion[]
   /// Bu dersten kazanılan lokumlar
   lokumEntries LokumEntry[]
+  /// Bu dersin verildiği ödevler
+  assignments  AssignmentLesson[]
 
   @@unique([city, position])
   @@map("lessons")
@@ -714,25 +722,27 @@ model ExerciseSession {
 /// ve koduyla katılınamaz. Öğretmen silinirse sınıfları da silinir (cascade).
 model Class {
   /// Birincil anahtar (cuid; seed'de okunur kimlik, ör. "seed-class-4a")
-  id         String        @id @default(cuid())
+  id          String        @id @default(cuid())
   /// Sınıfı açan öğretmen
-  teacherId  String        @map("teacher_id")
+  teacherId   String        @map("teacher_id")
   /// Sınıfın adı, 1-40 karakter, ör. "4-A Okuma"
-  name       String
+  name        String
   /// Sınıf düzeyi (isteğe bağlı), 1-8 arası, ör. 4
-  gradeLevel Int?          @map("grade_level")
+  gradeLevel  Int?          @map("grade_level")
   /// Katılım kodu: 6 karakter, büyük harf, benzer görünen karakterler yok (0/O, 1/I/L), ör. "KTP4AA"
-  joinCode   String        @unique @map("join_code")
+  joinCode    String        @unique @map("join_code")
   /// Arşivlenme zamanı; boşsa sınıf etkin
-  archivedAt DateTime?     @map("archived_at") @db.Timestamptz(3)
+  archivedAt  DateTime?     @map("archived_at") @db.Timestamptz(3)
   /// Kaydın oluşturulma zamanı
-  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   /// Kaydın son güncellenme zamanı (uygulama tarafından otomatik)
-  updatedAt  DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   /// Sınıfın öğretmeni; öğretmen silinirse sınıf da silinir
-  teacher    User          @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  teacher     User          @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   /// Sınıfın üyeleri
-  members    ClassMember[]
+  members     ClassMember[]
+  /// Sınıfa verilen ödevler
+  assignments Assignment[]
 
   @@index([teacherId])
   @@map("classes")
@@ -755,4 +765,76 @@ model ClassMember {
   @@id([classId, userId])
   @@index([userId])
   @@map("class_members")
+}
+
+/// Öğretmenin bir sınıfa verdiği hikâye ödevi (Ö1). Durumu saklanmaz; okumalardan hesaplanır
+/// (v_assignment_progress). Silinen ödev gizlenir (deleted_at), satırı kalır.
+model Assignment {
+  /// Birincil anahtar (cuid; seed'de okunur kimlik, ör. "seed-assignment-4a-aktif")
+  id        String             @id @default(cuid())
+  /// Ödevin verildiği sınıf (classes.id)
+  classId   String             @map("class_id")
+  /// Ödevi veren öğretmen (users.id)
+  teacherId String             @map("teacher_id")
+  /// İsteğe bağlı başlık, 1-60 karakter, ör. "Hafta sonu okuması"
+  title     String?
+  /// Öğrencilere gösterilen isteğe bağlı not, en fazla 200 karakter
+  note      String?
+  /// Başlangıç günü (Türkiye saati); bu günden önce başlayan okumalar sayılmaz
+  startsOn  DateTime           @map("starts_on") @db.Date
+  /// Bitiş günü (Türkiye saati); başlangıçtan önce olamaz. Sonra bitirilen hikâye "geç" sayılır
+  dueOn     DateTime           @map("due_on") @db.Date
+  /// Kaydın oluşturulma zamanı
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Kaydın son güncellenme zamanı (uygulama tarafından otomatik)
+  updatedAt DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Silinme zamanı; doluysa ödev hiçbir yerde görünmez
+  deletedAt DateTime?          @map("deleted_at") @db.Timestamptz(3)
+  /// Ödevin sınıfı; sınıf silinirse ödev de silinir
+  class     Class              @relation(fields: [classId], references: [id], onDelete: Cascade)
+  /// Ödevi veren öğretmen; öğretmen silinirse ödev de silinir
+  teacher   User               @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  /// Ödevdeki hikâyeler (1-5)
+  lessons   AssignmentLesson[]
+  /// Seçilen öğrenciler; hiç satır yoksa bütün sınıf
+  targets   AssignmentTarget[]
+
+  @@index([classId])
+  @@map("assignments")
+}
+
+/// Ödevdeki bir hikâye dersi. Ödev başına 1-5 hikâye (sandık olamaz; kodda denetlenir).
+model AssignmentLesson {
+  /// Ödev (assignments.id)
+  assignmentId String     @map("assignment_id")
+  /// Hikâye dersi (lessons.id), ör. "istanbul-06-…"
+  lessonId     String     @map("lesson_id")
+  /// Ödevdeki sıra, 1-5
+  position     Int
+  /// Ödev; ödev silinirse satır da silinir
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  /// Ders; ders silinirse ödevden de çıkar
+  lesson       Lesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@id([assignmentId, lessonId])
+  @@unique([assignmentId, position])
+  @@index([lessonId])
+  @@map("assignment_lessons")
+}
+
+/// Ödevin verildiği öğrenci. Bir ödevin hiç satırı yoksa ödev bütün sınıfındır. Sınıftan çıkan
+/// öğrenci satırı kalsa da ödevi görmez (v_assignment_progress şu anki üyelikle süzer).
+model AssignmentTarget {
+  /// Ödev (assignments.id)
+  assignmentId String     @map("assignment_id")
+  /// Öğrenci (users.id); verilirken sınıfın üyesi olmalı (kodda denetlenir)
+  userId       String     @map("user_id")
+  /// Ödev; ödev silinirse satır da silinir
+  assignment   Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  /// Öğrenci; öğrenci silinirse satır da silinir
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([assignmentId, userId])
+  @@index([userId])
+  @@map("assignment_targets")
 }

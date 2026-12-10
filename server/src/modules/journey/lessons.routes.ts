@@ -21,6 +21,7 @@ import { withApiLevel } from '../../lib/reading-level.js';
 import { toApiTheme } from '../../lib/text-theme.js';
 import { parse } from '../../lib/validation.js';
 import { requireStudent } from '../../plugins/auth.js';
+import { assignedLessonIds } from '../assignments/assignment-progress.js';
 import { writeReadingMetric } from '../progress/reading-metrics.js';
 import {
   loadJourneyState,
@@ -72,12 +73,36 @@ type FirstCompletion = {
   firstTryCorrect: number | null;
 };
 
-/** Ders kimliğine göre dersi bulur; yoksa 404, kilitliyse 403. */
-function findOpenLesson(state: JourneyState, id: string): JourneyLesson {
+/**
+ * Dersin nasıl açıldığı: yolculukta (`journey`) ya da yolculukta henüz kilitli bir ödev hikâyesi
+ * olarak (`assignment`). Ödev modunda okuma, cevaplar ve ölçüm her zamanki gibi yazılır; ders
+ * tamamlanmış sayılmaz, yolculuk ilerlemez, dersin lokumu verilmez. Yalnızca bir kez ödev lokumu
+ * verilir. Öğrenci sonra yolculukta o derse gelince ders normal çalışır.
+ */
+type LessonMode = 'journey' | 'assignment';
+
+/** Ders kimliğine göre dersi bulur; yoksa 404, kilitliyse (ve ödevi değilse) 403. */
+async function findOpenLesson(
+  prisma: PrismaClient,
+  userId: string,
+  state: JourneyState,
+  id: string,
+): Promise<{ lesson: JourneyLesson; mode: LessonMode }> {
   const lesson = state.lessons.find((entry) => entry.id === id);
   if (!lesson) throw Errors.notFound('Bu dersi bulamadık.');
-  if (lesson.status === 'locked') throw Errors.lessonLocked();
-  return lesson;
+  if (lesson.status !== 'locked') return { lesson, mode: 'journey' };
+  if (lesson.kind === LessonKind.STORY && (await assignedLessonIds(prisma, userId)).has(id)) {
+    return { lesson, mode: 'assignment' };
+  }
+  throw Errors.lessonLocked();
+}
+
+/** Öğrenci bu dersin ödev lokumunu daha önce aldı mı (öğrenci ve ders başına bir kez). */
+async function hasAssignmentLokum(prisma: PrismaClient, userId: string, lessonId: string) {
+  const count = await prisma.lokumEntry.count({
+    where: { userId, lessonId, reason: LokumReason.ASSIGNMENT },
+  });
+  return count > 0;
 }
 
 /** Okuma kaydı kullanıcıya ve dersin (herhangi bir sınıf grubundaki) metnine ait olmalı. */
@@ -170,7 +195,13 @@ export async function lessonsRoutes(app: FastifyInstance) {
     const { user } = requireStudent(request);
     const { id } = parse(lessonParamsSchema, request.params);
     const state = await loadJourneyState(prisma, user.id, gradeBandOf(user.grade));
-    const lesson = findOpenLesson(state, id);
+    const { lesson, mode } = await findOpenLesson(prisma, user.id, state, id);
+
+    // Ödev modunda kazanılacak tek lokum ödev lokumudur; ders lokumu yolculukta verilir.
+    let maxLokum = lesson.status === 'done' ? 0 : maxLessonLokum(lesson.kind);
+    if (mode === 'assignment') {
+      maxLokum = (await hasAssignmentLokum(prisma, user.id, lesson.id)) ? 0 : LOKUM.ASSIGNMENT;
+    }
 
     // Kullanıcının sınıf grubunun metni (yoksa G2); sandıkta metin yok.
     const [details, text] = await Promise.all([
@@ -204,9 +235,10 @@ export async function lessonsRoutes(app: FastifyInstance) {
         title: lesson.title,
         summary: details.summary,
         status: lesson.status,
+        mode,
         bestStars: lesson.bestStars,
         // Ödül yalnızca ilk tamamlanışta verilir; bitmiş derste kazanılacak lokum yoktur.
-        maxLokum: lesson.status === 'done' ? 0 : maxLessonLokum(lesson.kind),
+        maxLokum,
       },
       text: text
         ? withApiLevel({
@@ -230,7 +262,7 @@ export async function lessonsRoutes(app: FastifyInstance) {
     const { id } = parse(lessonParamsSchema, request.params);
     const input = parse(answerSchema, request.body);
     const state = await loadJourneyState(prisma, user.id, gradeBandOf(user.grade));
-    const lesson = findOpenLesson(state, id);
+    const { lesson, mode } = await findOpenLesson(prisma, user.id, state, id);
     if (lesson.kind !== LessonKind.STORY || !lesson.textId) throw Errors.noQuestions();
 
     const session = await findLessonReading(prisma, user.id, lesson, input.readingSessionId);
@@ -245,9 +277,9 @@ export async function lessonsRoutes(app: FastifyInstance) {
     }
 
     // Ders bitmeden "ilk deneme", kullanıcının bu soruya hangi okumada olursa olsun verdiği ilk
-    // cevaptır (complete ile aynı kural). Bitmiş derste lokum gösterilmez.
+    // cevaptır (complete ile aynı kural). Bitmiş derste ve ödev modunda soru lokumu gösterilmez.
     const earlierAttempts =
-      lesson.status === 'done'
+      lesson.status === 'done' || mode === 'assignment'
         ? null
         : await prisma.questionAttempt.count({
             where: { userId: user.id, questionId: question.id },
@@ -276,7 +308,7 @@ export async function lessonsRoutes(app: FastifyInstance) {
     const { id } = parse(lessonParamsSchema, request.params);
     const input = parse(completeSchema, request.body);
     const state = await loadJourneyState(prisma, user.id, gradeBandOf(user.grade));
-    const lesson = findOpenLesson(state, id);
+    const { lesson, mode } = await findOpenLesson(prisma, user.id, state, id);
 
     let story: {
       readingSessionId: string;
@@ -318,6 +350,57 @@ export async function lessonsRoutes(app: FastifyInstance) {
         stars: starsFor(firstTryCorrect),
         firstTryCorrect,
         durationSeconds: session.durationSeconds,
+      };
+    }
+
+    // Ödev modu: ölçüm sorularla yazılır ve bir kez ödev lokumu verilir; ders tamamlanmaz, seviye,
+    // şehir ve dersin lokumu değişmez.
+    if (mode === 'assignment' && story) {
+      await writeReadingMetric(prisma, {
+        readingSessionId: story.readingSessionId,
+        gradeBand: gradeBandOf(user.grade),
+        questions: { total: story.questionIds.length, firstTryCorrect: story.firstTryCorrect },
+        onlyIfMissing: false,
+      });
+      let assignmentLokum = 0;
+      try {
+        await prisma.lokumEntry.create({
+          data: {
+            userId: user.id,
+            lessonId: lesson.id,
+            amount: LOKUM.ASSIGNMENT,
+            reason: LokumReason.ASSIGNMENT,
+          },
+        });
+        assignmentLokum = LOKUM.ASSIGNMENT;
+      } catch (error) {
+        // Bu dersin ödev lokumu daha önce verildi (lokum_entries_user_id_lesson_id_assignment_key).
+        if (!isUniqueViolation(error)) throw error;
+      }
+      const [dates, balance] = await Promise.all([
+        loadReadingDates(prisma, user.id),
+        lokumBalance(prisma, user.id),
+      ]);
+      return {
+        mode,
+        firstTime: assignmentLokum > 0,
+        stars: null,
+        firstTryCorrect: story.firstTryCorrect,
+        durationSeconds: story.durationSeconds,
+        lokum: {
+          lesson: 0,
+          levelUp: 0,
+          cityUnlock: 0,
+          assignment: assignmentLokum,
+          total: assignmentLokum,
+          balance,
+        },
+        level: { before: state.level, after: state.level, leveledUp: false },
+        cityUnlocked: null,
+        finished: state.finished,
+        nextLessonId: state.nextLesson?.id ?? null,
+        nextLessonTitle: state.nextLesson?.title ?? null,
+        streak: streakFrom(dates, new Date()).streak,
       };
     }
 
@@ -421,6 +504,7 @@ export async function lessonsRoutes(app: FastifyInstance) {
     ]);
 
     return {
+      mode,
       firstTime: first !== null,
       stars: first ? first.stars : (story?.stars ?? null),
       firstTryCorrect,
@@ -429,6 +513,7 @@ export async function lessonsRoutes(app: FastifyInstance) {
         lesson: rewards?.lesson ?? 0,
         levelUp: rewards?.levelUp ?? 0,
         cityUnlock: rewards?.cityUnlock ?? 0,
+        assignment: 0,
         total: rewards?.total ?? 0,
         balance,
       },

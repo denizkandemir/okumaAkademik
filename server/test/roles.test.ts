@@ -27,6 +27,7 @@ const STUDENT_ROUTES = [
   ['PATCH', '/exercise-sessions/x'],
   ['GET', '/me/classes'],
   ['POST', '/me/classes/join'],
+  ['GET', '/me/assignments'],
 ] as const;
 
 const TEACHER_ROUTES = [
@@ -36,6 +37,14 @@ const TEACHER_ROUTES = [
   ['PATCH', '/teacher/classes/x'],
   ['POST', '/teacher/classes/x/code'],
   ['DELETE', '/teacher/classes/x/members/y'],
+  ['GET', '/teacher/classes/x/summary'],
+  ['GET', '/teacher/classes/x/students/y'],
+  ['GET', '/teacher/lessons'],
+  ['GET', '/teacher/classes/x/assignments'],
+  ['POST', '/teacher/classes/x/assignments'],
+  ['GET', '/teacher/assignments/x'],
+  ['PATCH', '/teacher/assignments/x'],
+  ['DELETE', '/teacher/assignments/x'],
 ] as const;
 
 describe('roller ve korumalar', () => {

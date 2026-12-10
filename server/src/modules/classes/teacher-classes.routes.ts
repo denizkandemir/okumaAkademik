@@ -84,10 +84,32 @@ function toApiClass(row: ClassRow) {
   };
 }
 
-async function findOwnClass(prisma: PrismaClient, teacherId: string, id: string) {
+export async function findOwnClass(prisma: PrismaClient, teacherId: string, id: string) {
   const found = await prisma.class.findFirst({ where: { id, teacherId }, select: classSelect });
   if (!found) throw Errors.notFound('Sınıf bulunamadı.');
   return found;
+}
+
+/**
+ * Öğretmenin kendi sınıfının şu anki üyesi; değilse (başka öğretmenin sınıfı ya da sınıftan
+ * çıkarılmış öğrenci) 404. Öğretmen yalnızca şu an sınıfında olan öğrencinin verisini görür.
+ */
+export async function findOwnMember(
+  prisma: PrismaClient,
+  teacherId: string,
+  classId: string,
+  userId: string,
+) {
+  await findOwnClass(prisma, teacherId, classId);
+  const member = await prisma.classMember.findUnique({
+    where: { classId_userId: { classId, userId } },
+    select: {
+      joinedAt: true,
+      user: { select: { id: true, name: true, username: true, grade: true, createdAt: true } },
+    },
+  });
+  if (!member || member.user.grade === null) throw Errors.notFound('Öğrenci bulunamadı.');
+  return { ...member, user: { ...member.user, grade: member.user.grade } };
 }
 
 export async function teacherClassesRoutes(app: FastifyInstance) {

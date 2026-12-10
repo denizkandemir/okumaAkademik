@@ -26,6 +26,11 @@ export const StorageKeys = {
    * yalnızca bu cihazda.
    */
   exerciseIntroSeen: 'okumatik.exercise-intro-seen',
+  /**
+   * Bitişinde Pırıl'ın bir kez sevindiği ödevlerin kimlikleri (JSON dizi); yalnızca bu cihazda.
+   * Sonra kart o ödevi göstermez.
+   */
+  assignmentsCelebrated: 'okumatik.assignments-celebrated',
 } as const;
 
 export type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];

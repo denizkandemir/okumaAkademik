@@ -8,6 +8,12 @@
  */
 import type { CityId } from '@/design/cities';
 
+/**
+ * Dersin nasıl açıldığı (sunucudaki `LessonMode`): yolculukta (`journey`) ya da yolculukta kilitli
+ * bir ödev hikâyesi olarak (`assignment`). Ödev modunda okuma ve cevaplar yazılır ama ders
+ * tamamlanmaz, yolculuk ilerlemez; yalnızca bir kez ödev lokumu verilir.
+ */
+export type LessonMode = 'journey' | 'assignment';
 /** Sunucudaki `LessonStatus`. */
 export type LessonStatus = 'done' | 'current' | 'locked';
 /** Sunucudaki `CityStatus`. */
@@ -59,6 +65,8 @@ export type LessonDetailResponse = {
     title: string;
     summary: string;
     status: LessonStatus;
+    /** Yolculukta kilitli bir ödev hikâyesi `assignment` modunda açılır (bkz. LessonMode). */
+    mode: LessonMode;
     bestStars: number | null;
     /** Bu oynayışta kazanılabilecek en fazla lokum; bitmiş derste 0. */
     maxLokum: number;
@@ -126,12 +134,21 @@ export type CompleteLessonRequest = { readingSessionId?: string };
 
 /** POST /lessons/:id/complete */
 export type CompleteLessonResponse = {
+  mode: LessonMode;
   firstTime: boolean;
   /** Sandıkta `null`. */
   stars: number | null;
   firstTryCorrect: number | null;
   durationSeconds: number | null;
-  lokum: { lesson: number; levelUp: number; cityUnlock: number; total: number; balance: number };
+  /** `assignment`: ödev modunda bir kez verilen ödev lokumu (yoksa 0). */
+  lokum: {
+    lesson: number;
+    levelUp: number;
+    cityUnlock: number;
+    assignment: number;
+    total: number;
+    balance: number;
+  };
   level: { before: number; after: number; leveledUp: boolean };
   cityUnlocked: CityId | null;
   finished: boolean;

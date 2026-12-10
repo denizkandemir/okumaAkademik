@@ -100,5 +100,11 @@ Neden önemli:
 | Ö3 | Yapay zekâ sınıf özeti ve ödev önerisi | A5'ten sonra |
 | — | Okul lisansının sınıfa bağlanması | Ödeme aşamasıyla |
 
-Güncel genel sıra: **T03 → T04 → T05 → T06 → A0 → Ö0 → Ö1 → pilot hazırlığı → pilot (kurs
-merkezi) → A1a → A1b → Ö2 → A2 → A3 → A4 → A5 → Ö3 → A6 → A7 → ödeme**.
+Güncel genel sıra (`docs/yapay-zeka/03-yol-haritasi.md` §2 ile aynı): **T00-T06 ✓ → A0 ✓ → A3s ✓ →
+A1a ✓ → Ö0 ✓ → Ö1 → A2 → A6a (yanlış cevap açıklaması) → pilot hazırlığı → pilot → A1b → Ö2 → veli
+raporu ve kelime defteri → A4 → A5 + Ö3 → günlük görevler, seri dondurma, Pırıl hediyeleri → A3 (API)
+ve içerik büyütme → ödeme** (A7, A2'den itibaren eşlik eder).
+
+A2 ve yanlış cevap açıklamaları pilottan önce gelir, böylece pilot yapay zekâ destekli olur.
+Açıklamalar önceden tek seferde toplu üretilir, öğretmen onaylar ve saklanır; çocuk onaylanmamış yapay
+zekâ metni hiç görmez.

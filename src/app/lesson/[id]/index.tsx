@@ -64,6 +64,9 @@ export default function LessonCardScreen() {
 function StoryCard({ data }: { data: LessonDetailResponse }) {
   const { lesson, text, questions } = data;
   const done = lesson.status === 'done';
+  const homework = lesson.mode === 'assignment';
+  // Ödev lokumu öğrenci ve hikâye başına bir kez: alındıysa maxLokum 0 gelir.
+  const lokumTaken = done || (homework && lesson.maxLokum === 0);
 
   const startReading = () => {
     if (!text) return;
@@ -75,13 +78,22 @@ function StoryCard({ data }: { data: LessonDetailResponse }) {
     <>
       <CardHeader data={data} />
       <AppText color={colors.textMuted}>{lesson.summary.trim() || DEFAULT_SUMMARY}</AppText>
+      {homework ? (
+        <AppText color={colors.accent}>
+          Bu hikâye öğretmeninin ödevi. Oku ve soruları yanıtla! Haritada ilerlemezsin; sırası
+          gelince bu hikâyeyi haritada yeniden okursun.
+        </AppText>
+      ) : null}
 
       <View style={styles.chips}>
+        {homework ? <Chip label="Ödev" /> : null}
         {text ? <Chip label={`${text.estimatedMinutes} dakika`} /> : null}
         <Chip label={`${questions.length || 3} soru`} />
         <Chip
-          label={done ? 'Alındı' : `+${lesson.maxLokum} lokum`}
-          accessibilityLabel={done ? 'Lokum alındı' : `${lesson.maxLokum} lokum kazanabilirsin`}
+          label={lokumTaken ? 'Alındı' : `+${lesson.maxLokum} lokum`}
+          accessibilityLabel={
+            lokumTaken ? 'Lokum alındı' : `${lesson.maxLokum} lokum kazanabilirsin`
+          }
           accessible
         />
       </View>

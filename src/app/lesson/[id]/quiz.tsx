@@ -86,6 +86,7 @@ function Quiz({
       completeErrorTitle="Dersi kaydedemedim"
       leaveMessage="Dersi bitirmek için hikâyeyi yeniden okuman gerekecek."
       onLeave={() => router.dismissTo('/')}
+      showLokum={data.lesson.mode !== 'assignment'}
     />
   );
 }

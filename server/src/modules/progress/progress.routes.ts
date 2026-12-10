@@ -7,6 +7,7 @@ import { toApiLevel } from '../../lib/reading-level.js';
 import { startOfDayInTimeZone } from '../../lib/time.js';
 import { parse } from '../../lib/validation.js';
 import { requireStudent } from '../../plugins/auth.js';
+import { assignedLessonIds } from '../assignments/assignment-progress.js';
 import { loadJourneyState, lockedTextIds, readSecondsSince } from '../journey/journey-state.js';
 import { writeReadingMetric } from './reading-metrics.js';
 
@@ -41,10 +42,14 @@ export async function progressRoutes(app: FastifyInstance) {
 
     const text = await prisma.text.findUnique({ where: { id: textId }, select: { id: true } });
     if (!text) throw Errors.notFound('Bu metni bulamadık.');
-    if (
-      lockedTextIds(await loadJourneyState(prisma, user.id, gradeBandOf(user.grade))).has(textId)
-    ) {
-      throw Errors.lessonLocked();
+    const state = await loadJourneyState(prisma, user.id, gradeBandOf(user.grade));
+    if (lockedTextIds(state).has(textId)) {
+      // Yolculukta kilitli ders, öğrencinin ödeviyse "ödev" modunda okunabilir (bkz. lessons.routes.ts).
+      const assigned = await assignedLessonIds(prisma, user.id);
+      const isAssigned = state.lessons.some(
+        (lesson) => assigned.has(lesson.id) && lesson.textIds.includes(textId),
+      );
+      if (!isAssigned) throw Errors.lessonLocked();
     }
 
     const session = await prisma.readingSession.create({

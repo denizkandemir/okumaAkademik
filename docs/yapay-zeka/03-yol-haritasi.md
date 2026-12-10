@@ -21,10 +21,11 @@
 ## 2. Sıralama
 
 Yapay zekâ aşaması, yeni tasarımın (Pırıl'ın Atlası, `docs/tasarim/`) T00-T06 görevleri
-bittikten sonra başladı. Güncel sıra (Kasım 2026):
+bittikten sonra başladı. Güncel sıra (Aralık 2026):
 
-**T00-T06 ✓ → A0 ✓ → A3s → A1a → Ö0 → Ö1 → pilot hazırlığı → pilot → A1b → A2 → A4 → A5 → Ö2 →
-Ö3 → A6 → A7 → içerik büyütme → ödeme**
+**T00-T06 ✓ → A0 ✓ → A3s ✓ → A1a ✓ → Ö0 ✓ → Ö1 → A2 → A6a (yanlış cevap açıklaması) → pilot
+hazırlığı → pilot → A1b → Ö2 → veli raporu ve kelime defteri → A4 → A5 + Ö3 → günlük görevler,
+seri dondurma, Pırıl hediyeleri → A3 (API) ve içerik büyütme → ödeme** (A7, A2'den itibaren eşlik eder)
 
 Neden bu sıra:
 
@@ -35,7 +36,10 @@ Neden bu sıra:
   uygulamanın en ayırt edici yanı olduğu için pilottan önce gelir. A1b pilot sırasında gelir.
 - **Ö0 ve Ö1** (öğretmen girişi, sınıf, panel, hikâye ödevi) pilotu kurs merkezinde yaptığımız
   için pilottan önce gelir (`docs/urun/ogretmen-paneli.md`).
-- **A2 ve sonrası** (API'li canlı özellikler: kişiye özel plan, rapor, Pırıl konuşmaları) pilottan
+- **A2 ve yanlış cevap açıklamaları (A6a)** pilottan önce gelir, böylece pilot yapay zekâ destekli
+  olur. Açıklamalar önceden tek seferde toplu üretilir, öğretmen onaylar ve saklanır; çocuk onaylanmamış
+  yapay zekâ metni hiç görmez.
+- **A4 ve sonrası** (API'li canlı özellikler: kişiye özel plan, rapor, Pırıl konuşmaları) pilottan
   sonra gelir. Böylece API'ye ödeme gerçek kullanıcı verisi ve plan kalitesi için gerçek veri
   oluşunca başlar.
 - **A3'ün API'li kısmı** (otomatik üretim aracı) içerik büyütme aşamasına kaldı.

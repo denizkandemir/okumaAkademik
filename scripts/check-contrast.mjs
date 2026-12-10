@@ -101,6 +101,11 @@ const PAIRS = [
   ['certificate.name', 'certificate.background', 'large'],
   ['star.stroke', 'background', 'icon'],
   ['accent', 'bubble.background', 'text'],
+
+  // Öğretmen paneli grafikleri (çizgi ve çubuk; grafik kartı zemininde)
+  ['chart.comprehension', 'surfaceRaised', 'icon'],
+  ['chart.speed', 'surfaceRaised', 'icon'],
+  ['chart.baseline', 'surfaceRaised', 'icon'],
 ];
 
 function resolve(name) {
