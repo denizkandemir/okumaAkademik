@@ -115,6 +115,8 @@ model User {
   givenAssignments  Assignment[]
   /// Öğrenciye özel verilen ödevler (hedef olarak seçildiği)
   assignmentTargets AssignmentTarget[]
+  /// Kullanıcı için yapılan yapay zekâ çağrıları (günlük sınır için)
+  aiRequests        AiRequest[]
 
   @@map("users")
 }
@@ -837,4 +839,121 @@ model AssignmentTarget {
   @@id([assignmentId, userId])
   @@index([userId])
   @@map("assignment_targets")
+}
+
+/// Her yapay zekâ çağrısının kaydı (A2): görev, model, token, maliyet, süre ve sonuç. Aylık bütçe
+/// ve öğrenci başına günlük sınır bu tablodan hesaplanır. Yapay zekâya giden veri ve yanıt burada
+/// saklanmaz. Aylık maliyet: v_ai_cost_monthly.
+model AiRequest {
+  /// Birincil anahtar (cuid)
+  id               String   @id @default(cuid())
+  /// Görev, ör. "report.weekly" (bkz. src/ai/tasks.ts)
+  task             String
+  /// İstem dosyasının sürümü, ör. "v1" (src/ai/prompts/<görev>.<sürüm>.md)
+  promptVersion    String   @map("prompt_version")
+  /// Yanıtı veren model, ör. "claude-opus-5-5"; ret yedeği devreye girdiyse yedek model. Sahte
+  /// modda "mock".
+  model            String
+  /// Düşünme eforu: low, medium ya da high
+  effort           String
+  /// live (canlı), batch (toplu) ya da mock (sahte, ağsız; maliyeti 0)
+  mode             String
+  /// Toplu iş (ai_batches.id); canlı çağrıda boş
+  batchId          String?  @map("batch_id")
+  /// Toplu iş
+  batch            AiBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  /// Çağrının yapıldığı öğrenci (users.id); yalnızca günlük sınır için, yapay zekâya gitmez.
+  /// İçerik gibi kişiye özel olmayan görevlerde boş. Kullanıcı silinirse boşalır.
+  userId           String?  @map("user_id")
+  /// Çağrının yapıldığı öğrenci
+  user             User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// Önbellek dışı girdi token'ı
+  inputTokens      Int      @default(0) @map("input_tokens")
+  /// Çıktı token'ı (düşünme dahil)
+  outputTokens     Int      @default(0) @map("output_tokens")
+  /// Önbellekten okunan girdi token'ı
+  cacheReadTokens  Int      @default(0) @map("cache_read_tokens")
+  /// Önbelleğe yazılan girdi token'ı
+  cacheWriteTokens Int      @default(0) @map("cache_write_tokens")
+  /// Maliyet (USD), src/ai/pricing.ts tablosuyla; toplu işte %50 indirimli
+  costUsd          Decimal  @default(0) @map("cost_usd") @db.Decimal(12, 6)
+  /// Canlı çağrının süresi (ms); toplu işte ve çağrı yapılmadıysa boş
+  latencyMs        Int?     @map("latency_ms")
+  /// Sonuç: ok, refused, invalid_output, error ya da budget_exceeded
+  status           String
+  /// Ayrıntı kodu, ör. "http_429", "cyber" (ret kategorisi), "daily_limit", "max_tokens"
+  errorCode        String?  @map("error_code")
+  /// Neyle ilgili olduğu, ör. "report:user-week"; kişisel veri içermez
+  subject          String
+  /// Kaydın oluşturulma zamanı
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([batchId])
+  @@map("ai_requests")
+}
+
+/// Message Batches API'ye gönderilen toplu iş (A2). Kimlik Anthropic'in verdiği kimliktir
+/// (sahte modda "mock_..."). Sonuçlar ai_batch_items'a ve her öğe için ai_requests'e yazılır.
+model AiBatch {
+  /// Toplu işin kimliği, ör. "msgbatch_01..."
+  id             String        @id
+  /// Görev, ör. "content.generate"
+  task           String
+  /// in_progress, canceling, ended (sonuçlar hazır) ya da collected (sonuçlar işlendi)
+  status         String
+  /// Kaçıncı deneme: 1 ilk gönderim, 2 başarısız öğelerin tekrarı
+  attempt        Int           @default(1)
+  /// Gönderilen istek sayısı
+  requestCount   Int           @map("request_count")
+  /// Başarıyla dönen istek sayısı (ret ve şemaya uymayan yanıtlar dahil)
+  succeededCount Int           @default(0) @map("succeeded_count")
+  /// Hata dönen istek sayısı
+  erroredCount   Int           @default(0) @map("errored_count")
+  /// İptal edilen istek sayısı
+  canceledCount  Int           @default(0) @map("canceled_count")
+  /// Süresi dolan (24 saatte bitmeyen) istek sayısı
+  expiredCount   Int           @default(0) @map("expired_count")
+  /// Gönderilme zamanı
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Bitme zamanı (Anthropic'e göre); bitmediyse boş
+  endedAt        DateTime?     @map("ended_at") @db.Timestamptz(3)
+  /// Toplu işin öğeleri
+  items          AiBatchItem[]
+  /// Toplu işin çağrı kayıtları
+  requests       AiRequest[]
+
+  @@index([status])
+  @@map("ai_batches")
+}
+
+/// Toplu işin bir öğesi (A2): girdisi, durumu ve çıktısı. Başarısız öğe bir kez yeni bir toplu
+/// işle tekrar gönderilir; o zaman batch_id yeni işe geçer ve attempt 2 olur.
+model AiBatchItem {
+  /// Birincil anahtar (rastgele, 32 karakter); API'ye custom_id olarak gider, sonuçlar bununla eşlenir
+  id        String   @id
+  /// Öğenin şu anki toplu işi (ai_batches.id)
+  batchId   String   @map("batch_id")
+  /// Toplu iş; silinirse öğeler de silinir
+  batch     AiBatch  @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  /// Çağıranın anahtarı, ör. "question:istanbul-03-q2"; kişisel veri içermez
+  key       String
+  /// Görevin girdisi (jsonb); yalnızca görev şemasından geçmiş veri, kişisel veri içermez
+  input     Json
+  /// pending, ok, refused, invalid_output ya da error
+  status    String   @default("pending")
+  /// Kaçıncı deneme: 1 ya da 2
+  attempt   Int      @default(1)
+  /// Şemadan geçmiş çıktı (jsonb); yalnızca ok iken dolu
+  output    Json?
+  /// Ayrıntı kodu, ör. "expired", "api_error", "max_tokens"
+  errorCode String?  @map("error_code")
+  /// Kaydın oluşturulma zamanı
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Kaydın son güncellenme zamanı (uygulama tarafından otomatik)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([batchId])
+  @@map("ai_batch_items")
 }

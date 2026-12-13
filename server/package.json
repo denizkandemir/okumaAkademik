@@ -23,9 +23,12 @@
     "db:studio": "prisma studio",
     "content:onay": "tsx scripts/content-onay.ts",
     "teacher:create": "tsx --env-file-if-exists=.env scripts/teacher-create.ts",
+    "ai:ping": "tsx --env-file-if-exists=.env scripts/ai-ping.ts",
+    "ai:cost": "tsx --env-file-if-exists=.env scripts/ai-cost.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@fastify/cors": "^11.3.0",
     "@fastify/rate-limit": "^11.2.0",
     "@prisma/adapter-pg": "^7.10.0",
