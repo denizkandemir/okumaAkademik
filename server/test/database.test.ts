@@ -36,6 +36,9 @@ const TABLES = [
   'assignments',
   'assignment_lessons',
   'assignment_targets',
+  'ai_requests',
+  'ai_batches',
+  'ai_batch_items',
 ];
 const VIEWS = [
   'v_user_summary',
@@ -49,6 +52,7 @@ const VIEWS = [
   'v_student_monthly',
   'v_exercise_sessions',
   'v_assignment_progress',
+  'v_ai_cost_monthly',
 ];
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -94,7 +98,9 @@ describe('veritabanı şeması', () => {
       WHERE table_schema = 'public' AND table_name = ANY(${VIEWS})`;
 
     expect(new Set(columns.map((column) => column.table_name))).toEqual(new Set(VIEWS));
-    expect(columns.filter((column) => /hash|token|password/i.test(column.column_name))).toEqual([]);
+    // Token sayıları (ör. v_ai_cost_monthly.input_tokens) gizli değildir.
+    const secret = (name: string) => /hash|token|password/i.test(name) && !/_tokens$/.test(name);
+    expect(columns.filter((column) => secret(column.column_name))).toEqual([]);
   });
 
   it('görünümler okuma verisini özetler', async () => {

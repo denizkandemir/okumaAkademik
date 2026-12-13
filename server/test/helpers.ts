@@ -52,7 +52,7 @@ export function useTestContext(): TestContext {
     await prisma.$executeRawUnsafe(
       'TRUNCATE TABLE lokum_entries, lesson_completions, question_attempts, glossary_entries, ' +
         'questions, lessons, reading_sessions, exercise_sessions, exercise_items, auth_sessions, ' +
-        'users, texts CASCADE',
+        'users, texts, ai_requests, ai_batch_items, ai_batches CASCADE',
     );
     await prisma.text.createMany({ data: [...seedTexts, ...seedPlacementTexts] });
     await prisma.lesson.createMany({ data: seedLessonRows });

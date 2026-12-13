@@ -53,15 +53,25 @@ bunlar istek sayısına eklenmez.
 **Önemli:** İçerik bir kez üretilip herkese gösterildiği için öğrenci sayısıyla büyümez.
 Maliyeti büyüten tek şey kişiye özel istekler (geri bildirim, rapor, plan).
 
-## 3. Model fiyatları (1 milyon token başına, ekim 2026)
+## 3. Model fiyatları (1 milyon token başına, aralık 2026)
+
+Kodda aynı tablo: `server/src/ai/pricing.ts` (`PRICES_AS_OF`). Fiyat değişince ikisi birlikte
+güncellenir.
 
 | Model | Girdi | Çıktı | Önbellekten okuma |
 |---|---|---|---|
 | Claude Opus 5.5 | $4,00 | $20,00 | $0,20 |
-| Claude Sonnet 5.5 | $2,00 | $10,00 | $0,20 |
-| Claude Haiku 5.5 | $0,10 | $0,50 | ≈ $0,01 (girdinin onda biri varsayıldı) |
+| Claude Sonnet 5.5 | $2,00 | $10,00 | $0,10 |
+| Claude Haiku 5.5 | $0,10 | $0,50 | $0,01 (doğrulanmadı; girdinin onda biri varsayıldı) |
+| Claude Opus 5 · Opus 4.8 (yalnızca ret yedeği) | $5,00 | $25,00 | $0,50 (girdinin onda biri varsayıldı) |
 
-- Toplu işlemler **%50 indirimli**.
+- Toplu işlemler **%50 indirimli** (bütün token türlerinde).
+- Önbelleğe yazma: 5 dakikalık önbellek girdi fiyatının **1,25 katı**, 1 saatlik **2 katı**.
+- Canlı çağrılarda model isteği reddederse sunucu taraflı yedek (`fallbacks: "default"`) isteği
+  başka bir modelde çalıştırabilir; o deneme yedek modelin fiyatıyla hesaplanır. Tabloda olmayan
+  bir model gelirse en pahalı satırla hesaplanır ve uyarı loglanır.
+- Sonnet'in önbellekten okuma fiyatı önceki sürümde $0,20 yazıyordu; doğrusu $0,10. §4-5'teki
+  tutarlar eski tabloyla hesaplandı; `ai_requests` ölçümleriyle güncellenecek.
 - Opus 5.5'te düşünme kapatılamaz ve düşünme tokenleri çıktı olarak faturalanır. Hesapta düşünmenin
   görünür çıktı kadar olduğu varsayıldı (kısa işler için düşük efor ayarı). Sonnet ve Haiku'da
   düşünme kapalı varsayıldı.

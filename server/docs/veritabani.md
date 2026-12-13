@@ -63,6 +63,9 @@ erDiagram
     lessons ||--o{ assignment_lessons : "ödevde"
     assignments ||--o{ assignment_targets : "seçilen öğrenciler"
     users ||--o{ assignment_targets : "öğrenci"
+    users |o--o{ ai_requests : "günlük sınır"
+    ai_batches |o--o{ ai_requests : "kayıtları"
+    ai_batches ||--o{ ai_batch_items : "öğeleri"
 
     users {
         text id PK
@@ -281,7 +284,8 @@ erDiagram
   cevapları, ders tamamlamaları ve lokumları; metin silinince okumaları, soruları ve kelimeleri de
   silinir. İstisnalar `ON DELETE SET NULL`'dur:
   `lesson_completions.reading_session_id` ve `lokum_entries.lesson_id` (lokum defteri ders
-  silinse de kaybolmaz).
+  silinse de kaybolmaz), `ai_requests.user_id` ve `ai_requests.batch_id` (maliyet kaydı
+  kaybolmaz).
 
 ## Tablolar
 
@@ -703,6 +707,60 @@ kelime sayısından, anlamayı ilk cevaplardan hesaplar. Tekrar gelen PATCH ayn�
 Kısıtlar: `exercise_sessions_duration_check`, `exercise_sessions_wpm_check`,
 `exercise_sessions_comprehension_check`, `exercise_sessions_finished_at_check`.
 
+### `ai_requests` — yapay zekâ çağrıları (A2)
+
+Her yapay zekâ çağrısının (canlı, toplu ya da sahte) bir satırı. Aylık bütçe ve öğrenci başına
+günlük sınır buradan hesaplanır. **Yapay zekâya giden veri ve yanıt saklanmaz**; yalnızca ne
+olduğu, ne kadar tuttuğu ve sonucu. Kod: [`src/ai/`](../src/ai/).
+
+| Kolon                | Açıklama                                                                                       |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| `task`               | Görev, ör. `report.weekly` ([`src/ai/tasks.ts`](../src/ai/tasks.ts))                          |
+| `prompt_version`     | İstem dosyasının sürümü, ör. `v1` (`src/ai/prompts/<görev>.<sürüm>.md`)                        |
+| `model`              | Yanıtı veren model; ret yedeği devreye girdiyse yedek model. Sahte modda `mock`                 |
+| `effort`             | Düşünme eforu: `low`, `medium`, `high`                                                          |
+| `mode`               | `live` (canlı), `batch` (toplu) ya da `mock` (sahte, ağsız; maliyeti her zaman 0)                |
+| `batch_id`           | Toplu iş (`ai_batches`); canlı çağrıda boş                                                      |
+| `user_id`            | Çağrının yapıldığı öğrenci; yalnızca günlük sınır için, yapay zekâya gitmez. Kullanıcı silinirse boşalır |
+| `input_tokens` …      | `input_tokens`, `output_tokens` (düşünme dahil), `cache_read_tokens`, `cache_write_tokens`     |
+| `cost_usd`           | Maliyet, [`src/ai/pricing.ts`](../src/ai/pricing.ts) tablosuyla; toplu işte %50 indirimli       |
+| `latency_ms`         | Canlı çağrının süresi; toplu işte ve çağrı yapılmadıysa boş                                     |
+| `status`             | `ok`, `refused` (model reddetti), `invalid_output` (şemaya uymadı), `error`, `budget_exceeded`  |
+| `error_code`         | Ayrıntı: ör. `cyber` (ret kategorisi), `schema`, `max_tokens`, `http_429`, `connection`,        |
+|                      | `personal_data` (girdide ad/kullanıcı adı), `invalid_input`, `monthly_budget`, `daily_limit`   |
+| `subject`            | Neyle ilgili olduğu, ör. `report:user-week`, `question:istanbul-03-q2`; kişisel veri içermez    |
+
+Kısıtlar: `ai_requests_mode_check`, `ai_requests_status_check`, `ai_requests_effort_check`,
+`ai_requests_tokens_check`, `ai_requests_cost_usd_check` (sahte çağrının maliyeti 0).
+Index'ler: `created_at` (aylık bütçe), `(user_id, created_at)` (günlük sınır), `batch_id`.
+
+- **Aylık bütçe** (`AI_MONTHLY_BUDGET_USD`): bu ayki (Türkiye saati) harcama + çağrının tahmini
+  bütçeyi aşarsa çağrı yapılmaz (`budget_exceeded` / `monthly_budget`). Tahmin üst sınırdır:
+  istem uzunluğu / 3 token girdi + `max_tokens` çıktı. %80 geçilince uyarı loglanır. Sahte
+  çağrılar harcamaya sayılmaz.
+- **Günlük sınır** (`AI_LIVE_DAILY_PER_USER`): öğrencinin bugünkü canlı (ve sahte) çağrıları;
+  `budget_exceeded` satırları sayılmaz.
+
+### `ai_batches` — toplu işler (A2)
+
+Message Batches API'ye gönderilen toplu iş; kimlik Anthropic'in verdiği kimliktir
+(`msgbatch_...`, sahte modda `mock_...`). `status`: `in_progress`, `canceling`, `ended`
+(sonuçlar hazır), `collected` (sonuçlar işlendi). `attempt` 1 ilk gönderim, 2 başarısız öğelerin
+tekrarı. Sayılar (`request_count`, `succeeded_count`, `errored_count`, `canceled_count`,
+`expired_count`) Anthropic'in bildirdiğidir; `ended_at` bitme zamanı.
+
+### `ai_batch_items` — toplu iş öğeleri (A2)
+
+Toplu işin bir öğesi. `id` API'ye `custom_id` olarak gider; sonuçlar sırasız gelir ve bununla
+eşlenir. `key` çağıranın anahtarıdır (ör. `question:istanbul-03-q2`). `input` yalnızca görev
+şemasından geçmiş veridir (kişisel veri yok); `output` şemadan geçmiş çıktıdır ve yalnızca `ok`
+iken doludur (`ai_batch_items_output_check`). `status`: `pending`, `ok`, `refused`,
+`invalid_output`, `error`.
+
+Başarısız, reddedilen ya da şemaya uymayan öğe **bir kez** yeni bir toplu işle tekrar gönderilir:
+`batch_id` yeni işe geçer, `attempt` 2 olur. İkinci denemede de olmazsa öğe öyle kalır; çağıran
+sabit içeriğe düşer. Toplu işte ret yedeği (`fallbacks`) kullanılamaz.
+
 ## Oyun kuralları
 
 Kaynak: [`docs/tasarim/README.md`](../../docs/tasarim/README.md) "Oyun kuralları (v1)". Kod:
@@ -888,6 +946,12 @@ anki** üyeleri. Silinen ödevler yoktur.
 Dersin herhangi bir grup metninin okuması sayılır (yolculukta, tekrar okumada ya da ödev modunda).
 Öğrencinin ödevdeki toplam durumu kodda (`studentAssignmentStatus`): bütün dersler `DONE` ise
 `DONE`, biri bile başladıysa `STARTED`. Ödevin anlaması, biten derslerin anlamalarının ortalamasıdır.
+
+### `v_ai_cost_monthly` — yapay zekâ maliyeti (A2)
+
+Ay (`month_start`, Türkiye saati) ve görev başına: `request_count`, `ok_count`, `refused_count`,
+`failed_count` (`invalid_output` + `error`), `budget_exceeded_count`, token toplamları ve
+`cost_usd`. **Sahte (`mock`) çağrılar dahil değildir.** Bu ayın özeti: `npm run ai:cost`.
 
 ### Öğretmen paneli uçları (Ö1)
 
